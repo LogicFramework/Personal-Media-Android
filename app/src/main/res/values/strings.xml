@@ -131,6 +131,10 @@
 
     <!-- Player -->
     <string name="player_starting">Starting playback…</string>
+    <string name="player_stage_contacting">Contacting the server…</string>
+    <string name="player_stage_preparing">The server is preparing the stream (converting the file)…</string>
+    <string name="player_stage_loading">Loading the video…</string>
+    <string name="player_slow">This is taking longer than usual (%1$d s)</string>
     <string name="player_reconnecting">Connection lost. Reconnecting…</string>
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
@@ -164,6 +168,7 @@
     <string name="reason_image_subtitle_unsupported">Picture subtitles need to be drawn into the video</string>
     <string name="reason_other">%1$s</string>
 
+    <string name="perr_title_timeout">The video is taking too long to start</string>
     <string name="perr_title">This file cannot be played</string>
     <string name="perr_video_transcode_disabled">This device needs the video converted, and video conversion is switched off on the server. An administrator can enable it in the server settings.</string>
     <string name="perr_image_subtitle_unsupported">Only the picture subtitle needs video conversion, which is switched off on the server. Pick another subtitle or none.</string>
@@ -178,6 +183,7 @@
     <string name="perr_stream_limit_reached">The server is already streaming as much as it is set to. Stop another stream and try again.</string>
     <string name="perr_transcode_limit_reached">The server is converting another video right now. Try again in a moment.</string>
     <string name="perr_stream_failed">The server could not prepare the stream. Check the server log.</string>
+    <string name="perr_start_timeout">The video did not start within %1$d seconds. The server may be busy converting it, or the connection is slow. Try again, or check the server.</string>
     <string name="perr_stream_refused">The server stopped accepting this stream.</string>
     <string name="perr_decode_failed">This device could not decode the file (%1$s).</string>
     <string name="perr_network">The connection to the server was lost. Check the network and try again.</string>

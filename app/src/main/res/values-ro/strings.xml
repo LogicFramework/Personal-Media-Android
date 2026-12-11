@@ -118,6 +118,10 @@
     <string name="state_unwatched">Nevăzut</string>
 
     <string name="player_starting">Se pornește redarea…</string>
+    <string name="player_stage_contacting">Se contactează serverul…</string>
+    <string name="player_stage_preparing">Serverul pregătește fluxul (convertește fișierul)…</string>
+    <string name="player_stage_loading">Se încarcă video-ul…</string>
+    <string name="player_slow">Durează mai mult decât de obicei (%1$d s)</string>
     <string name="player_reconnecting">Conexiune pierdută. Se reconectează…</string>
     <string name="player_audio">Sunet</string>
     <string name="player_subtitles">Subtitrări</string>
@@ -151,6 +155,7 @@
     <string name="reason_image_subtitle_unsupported">Subtitrările-imagine trebuie desenate în video</string>
     <string name="reason_other">%1$s</string>
 
+    <string name="perr_title_timeout">Video-ul durează prea mult să pornească</string>
     <string name="perr_title">Fișierul nu poate fi redat</string>
     <string name="perr_video_transcode_disabled">Dispozitivul are nevoie de video convertit, iar conversia video este oprită pe server. Un administrator o poate activa din setările serverului.</string>
     <string name="perr_image_subtitle_unsupported">Doar subtitrarea-imagine cere conversie video, oprită pe server. Alege altă subtitrare sau niciuna.</string>
@@ -165,6 +170,7 @@
     <string name="perr_stream_limit_reached">Serverul transmite deja cât are voie. Oprește altă redare și încearcă din nou.</string>
     <string name="perr_transcode_limit_reached">Serverul convertește acum alt video. Încearcă peste puțin timp.</string>
     <string name="perr_stream_failed">Serverul nu a putut pregăti fluxul. Verifică jurnalul serverului.</string>
+    <string name="perr_start_timeout">Video-ul nu a pornit în %1$d de secunde. Serverul poate fi ocupat cu conversia sau conexiunea este lentă. Încearcă din nou sau verifică serverul.</string>
     <string name="perr_stream_refused">Serverul a oprit acceptarea acestui flux.</string>
     <string name="perr_decode_failed">Dispozitivul nu a putut decoda fișierul (%1$s).</string>
     <string name="perr_network">Conexiunea cu serverul s-a pierdut. Verifică rețeaua și încearcă din nou.</string>

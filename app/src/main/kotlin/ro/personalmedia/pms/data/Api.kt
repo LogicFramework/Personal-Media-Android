@@ -126,7 +126,10 @@ class Api(
         val p = runCatching { PmsJson.decodeFromString(Problem.serializer(), text) }.getOrNull()
         val retry = r.header("Retry-After")?.toIntOrNull()
         val code = p?.code?.takeIf { it.isNotEmpty() } ?: if (r.code == 401) Codes.UNAUTHENTICATED else "http_${r.code}"
-        return ApiException(r.code, code, p?.detail?.takeIf { it.isNotEmpty() } ?: p?.title ?: "HTTP ${r.code}", retry)
+        // A server error page (HTML) is not shown or stored whole: it can echo the request. Only its <title> is kept, to name the cause.
+        val pageTitle = if (p == null) Regex("<title>([^<]{1,160})</title>", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim() else null
+        if (pageTitle != null) runCatching { android.util.Log.w("PmsApi", "HTTP ${r.code} from ${r.request.url.encodedPath}: $pageTitle") }
+        return ApiException(r.code, code, p?.detail?.takeIf { it.isNotEmpty() } ?: p?.title ?: pageTitle ?: "HTTP ${r.code}", retry)
     }
 
     /** Raw call: returns status and body so callers such as pairing can read 202. */

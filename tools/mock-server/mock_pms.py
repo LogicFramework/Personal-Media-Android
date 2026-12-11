@@ -6,7 +6,7 @@ Test accounts: user "demo", password "demo"; profiles "Anwar" (no PIN) and "Kids
 
     python tools/mock-server/mock_pms.py --port 8099
 
-Admin switches for scenarios: POST /_mock/revoke, /_mock/empty?on=1|0, /_mock/reset, /_mock/down?on=1|0.
+Admin switches for scenarios: POST /_mock/revoke, /_mock/empty?on=1|0, /_mock/reset, /_mock/down?on=1|0, /_mock/slow?start=MS&stream=MS (delay the playback answer / stream data).
 Never use real media or accounts here.
 """
 import argparse, hashlib, json, os, re, subprocess, sys, threading, time, uuid
@@ -16,7 +16,7 @@ from urllib.parse import urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parent
 MEDIA = ROOT / "media"
-STATE = {"tokens": {}, "profile_of": {}, "pairs": {}, "progress": {}, "watched": set(), "sessions": {}, "empty": False, "down": False, "report_log": []}
+STATE = {"tokens": {}, "profile_of": {}, "pairs": {}, "progress": {}, "watched": set(), "sessions": {}, "empty": False, "down": False, "slow_stream_ms": 0, "slow_start_ms": 0, "report_log": []}
 LOCK = threading.Lock()
 
 WORDS_A = ["Ember", "Silent", "Crimson", "Northern", "Paper", "Glass", "Hollow", "Velvet", "Iron", "Midnight", "Golden", "Winter", "Lost", "Electric", "Quiet", "Savage"]
@@ -205,6 +205,7 @@ class H(BaseHTTPRequestHandler):
                 if p.endswith("revoke"): STATE["tokens"].clear()
                 elif p.endswith("empty"): STATE["empty"] = q.get("on", ["1"])[0] == "1"
                 elif p.endswith("down"): STATE["down"] = q.get("on", ["1"])[0] == "1"
+                elif p.endswith("slow"): STATE["slow_stream_ms"] = int(q.get("stream", ["0"])[0]); STATE["slow_start_ms"] = int(q.get("start", ["0"])[0])
                 elif p.endswith("reset"): STATE.update(progress={}, watched=set(), sessions={}, report_log=[])
                 elif p.endswith("log"): return self.send_json(200, STATE["report_log"][-50:])
             return self.send_json(200, {"ok": True})
@@ -226,6 +227,7 @@ class H(BaseHTTPRequestHandler):
         parts = p.split("/"); tok = parts[2]; s = STATE["sessions"].get(tok)
         if not s: return self.problem(404, "not_found")
         rest = "/".join(parts[3:])
+        if STATE["slow_stream_ms"] and not rest.endswith("progress"): time.sleep(STATE["slow_stream_ms"] / 1000)
         if rest == "file": return self.serve_file(MEDIA / "test.mp4", "video/mp4")
         if rest.startswith("hls/"):
             name = rest[4:]; f = MEDIA / "hls" / name
@@ -342,6 +344,7 @@ class H(BaseHTTPRequestHandler):
                 else: STATE["progress"].pop((pid, i), None)
             return self.raw(204, b"", "text/plain")
         if p == "/api/v1/playback" and m == "POST":
+            if STATE["slow_start_ms"]: time.sleep(STATE["slow_start_ms"] / 1000)
             b = self.body(); f = int(b.get("media_file_id", 0)); t = title_of_file(f)
             if not kind_of(t): return self.problem(404, "not_found")
             tok = "pmsg_" + uuid.uuid4().hex; sid = str(uuid.uuid4())

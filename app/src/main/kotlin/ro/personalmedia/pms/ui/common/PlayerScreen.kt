@@ -37,11 +37,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -74,6 +76,7 @@ import ro.personalmedia.pms.Route
 import ro.personalmedia.pms.player.Phase
 import ro.personalmedia.pms.player.PlaybackController
 import ro.personalmedia.pms.player.PlayerError
+import ro.personalmedia.pms.player.StartStage
 import ro.personalmedia.pms.player.TrackPrefs
 
 @Composable
@@ -108,6 +111,7 @@ fun playerErrorText(e: PlayerError): String = when (e.code) {
     "transcode_limit_reached" -> stringResource(R.string.perr_transcode_limit_reached)
     "stream_failed" -> stringResource(R.string.perr_stream_failed)
     "stream_refused" -> stringResource(R.string.perr_stream_refused)
+    PlaybackController.START_TIMEOUT -> stringResource(R.string.perr_start_timeout, e.detail.toIntOrNull() ?: 45)
     "decode_failed" -> stringResource(R.string.perr_decode_failed, e.detail)
     ro.personalmedia.pms.data.Codes.NETWORK, ro.personalmedia.pms.data.Codes.TIMEOUT, ro.personalmedia.pms.data.Codes.UNKNOWN_HOST -> stringResource(R.string.perr_network)
     else -> errorText(ro.personalmedia.pms.data.ApiException(0, e.code, e.detail))
@@ -245,12 +249,24 @@ fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
         )
 
         if (ui.buffering && ui.phase != Phase.Error) {
-            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val elapsedS by produceState(0L, ui.startedAtMs) {
+                while (true) { value = if (ui.startedAtMs > 0) (android.os.SystemClock.elapsedRealtime() - ui.startedAtMs) / 1000 else 0; kotlinx.coroutines.delay(1_000) }
+            }
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 androidx.compose.material3.CircularProgressIndicator(color = Pms.Accent)
-                Text(
-                    if (ui.reconnecting) stringResource(R.string.player_reconnecting) else if (ui.phase == Phase.Starting) stringResource(R.string.player_starting) else "",
-                    color = Pms.TextHi, style = MaterialTheme.typography.bodyMedium,
-                )
+                val status = when {
+                    ui.reconnecting -> stringResource(R.string.player_reconnecting)
+                    ui.phase == Phase.Starting -> when (ui.stage) {
+                        StartStage.Contacting -> stringResource(R.string.player_stage_contacting)
+                        StartStage.Preparing -> stringResource(R.string.player_stage_preparing)
+                        StartStage.Loading -> stringResource(R.string.player_stage_loading)
+                    }
+                    else -> ""
+                }
+                Text(status, color = Pms.TextHi, style = MaterialTheme.typography.bodyMedium)
+                if (ui.phase == Phase.Starting && !ui.reconnecting && elapsedS >= 8) {
+                    Text(stringResource(R.string.player_slow, elapsedS.toInt()), color = Pms.TextMid, style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
         hint?.let { Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(24.dp)).background(Color(0xAA000000)).padding(horizontal = 18.dp, vertical = 8.dp)) { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium) } }
@@ -323,7 +339,8 @@ private fun Controls(c: PlaybackController, route: Route.Player, tv: Boolean, on
             Text(route.name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ModeBadge(ui.mode, onClick = { onDialog(Dialog.Info) })
         }
-        Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (tv) 40.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
+        // While a start is pending the centre buttons would sit on top of the status text, so they are hidden (not removed: TV focus lands on play).
+        Row(Modifier.align(Alignment.Center).alpha(if (ui.phase == Phase.Starting) 0f else 1f), horizontalArrangement = Arrangement.spacedBy(if (tv) 40.dp else 28.dp), verticalAlignment = Alignment.CenterVertically) {
             RoundButton("↺10", stringResource(R.string.player_back10), big, { c.seekBy(-10_000); onActivity() })
             RoundButton(if (ui.isPlaying) "❚❚" else "▶", stringResource(if (ui.isPlaying) R.string.player_pause else R.string.player_play), big + 16.dp, { c.togglePlay(); onActivity() }, accent = true, focusRequester = playFocus)
             RoundButton("30↻", stringResource(R.string.player_forward30), big, { c.seekBy(30_000); onActivity() })
@@ -433,7 +450,7 @@ private fun ErrorPanel(e: PlayerError, onRetry: () -> Unit, onBack: () -> Unit) 
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color(0xE60B0D12)), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 560.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(stringResource(R.string.perr_title), style = MaterialTheme.typography.titleLarge, color = Pms.TextHi)
+            Text(stringResource(if (e.code == PlaybackController.START_TIMEOUT) R.string.perr_title_timeout else R.string.perr_title), style = MaterialTheme.typography.titleLarge, color = Pms.TextHi)
             Text(playerErrorText(e), style = MaterialTheme.typography.bodyLarge, color = Pms.TextMid, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (e.retryable) PmsButton(stringResource(R.string.retry), onRetry, focusRequester = focus)
