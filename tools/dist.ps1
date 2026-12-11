@@ -5,6 +5,7 @@ $map = @{
   "app\build\outputs\apk\debug\app-debug.apk"              = "personal-media-debug.apk"
   "app\build\outputs\apk\release\app-release-unsigned.apk" = "personal-media-release-unsigned.apk"
   "app\build\outputs\apk\release\app-release.apk"          = "personal-media-release.apk"
+  "app\build\outputs\bundle\release\app-release.aab"      = "personal-media-release.aab"
 }
 foreach ($k in $map.Keys) {
   $src = Join-Path $root $k
