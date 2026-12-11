@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  HTTPS is expected. Plain HTTP is accepted by the platform here only so that a server on the home
+  network (http://192.168.x.x:port, or the emulator's 10.0.2.2) works; the app itself refuses plain HTTP
+  to any address outside private ranges. Authorities installed by the user are trusted, which is how the
+  server's own certificate authority (docs/DEPLOYMENT.md, "HTTPS on the home network") is added.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

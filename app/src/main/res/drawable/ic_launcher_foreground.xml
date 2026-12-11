@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ring with a gap: the stream arriving from home. -->
+    <path
+        android:pathData="M69.56,38.44A22,22 0 1,0 38.44,69.56A22,22 0 1,0 69.56,38.44"
+        android:strokeWidth="5" android:strokeLineCap="round" android:trimPathStart="0.1" android:trimPathEnd="0.94">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="32" android:startY="32" android:endX="76" android:endY="76">
+                <item android:offset="0" android:color="#FFFFB347" />
+                <item android:offset="1" android:color="#FFFF5F52" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M69.56,38.44m-3,0a3,3 0 1,0 6,0a3,3 0 1,0 -6,0" android:fillColor="#FFFFB347" />
+    <!-- Play triangle. -->
+    <path
+        android:pathData="M48,43.5L48,64.5L65,54Z"
+        android:strokeWidth="3" android:strokeLineJoin="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="48" android:startY="43" android:endX="65" android:endY="65">
+                <item android:offset="0" android:color="#FFFFB347" />
+                <item android:offset="1" android:color="#FFFF6B4A" />
+            </gradient>
+        </aapt:attr>
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="48" android:startY="43" android:endX="65" android:endY="65">
+                <item android:offset="0" android:color="#FFFFB347" />
+                <item android:offset="1" android:color="#FFFF6B4A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

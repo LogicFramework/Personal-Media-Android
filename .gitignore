@@ -1,0 +1,23 @@
+# Build and IDE
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+captures/
+.cxx/
+# Secrets: never commit signing material
+keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+.env
+.env.*
+# Local tooling
+.claude/
+.superpowers/
+dist/
+screenshots/raw/
+logs/
+tools/mock-server/media/

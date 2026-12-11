@@ -1,0 +1,210 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Personal Media Server</string>
+    <string name="app_short" translatable="false">PMS</string>
+
+    <string name="retry">Try again</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="loading">Loading…</string>
+    <string name="off">Off</string>
+    <string name="on">On</string>
+
+    <!-- Server -->
+    <string name="server_title">Connect to your server</string>
+    <string name="server_hint">Enter the address of your Personal Media Server, for example nas.local:8443 or https://media.example.com.</string>
+    <string name="server_field">Server address</string>
+    <string name="server_connect">Connect</string>
+    <string name="server_checking">Checking the server…</string>
+    <string name="server_emulator_hint">On the Android emulator the computer running the server is 10.0.2.2.</string>
+
+    <!-- Errors -->
+    <string name="err_unknown_host">That address could not be found. Check the spelling and that this device is on the same network or VPN as the server.</string>
+    <string name="err_network">The server did not answer. Check that it is running and that this device can reach it (same Wi-Fi, VPN or a reachable address).</string>
+    <string name="err_timeout">The server took too long to answer. Check the connection and try again.</string>
+    <string name="err_cert">This device does not trust the server\'s certificate.</string>
+    <string name="err_not_pms">An answer came back, but this does not look like a Personal Media Server. Check the address and port.</string>
+    <string name="err_cleartext_public">Plain HTTP is only allowed for addresses on your own network. Use https:// for this address.</string>
+    <string name="err_bad_address">That is not a valid address.</string>
+    <string name="err_bad_response">The server answered with something this app does not understand. Is the server up to date?</string>
+    <string name="err_unauthenticated">This device is no longer signed in.</string>
+    <string name="err_invalid_credentials">Wrong user name or password.</string>
+    <string name="err_too_many">Too many attempts. Wait a moment and try again.</string>
+    <string name="err_forbidden">This device is not allowed to do that.</string>
+    <string name="err_not_found">That item is not available any more.</string>
+    <string name="err_generic">Something went wrong (%1$s).</string>
+    <string name="err_validation">Check what you typed and try again.</string>
+
+    <!-- Certificate -->
+    <string name="cert_title">Trust this server\'s certificate?</string>
+    <string name="cert_body">The server uses a certificate from its own authority, which this device does not know. Compare the fingerprint with the one on your server before you trust it.</string>
+    <string name="cert_subject">Certificate</string>
+    <string name="cert_issuer">Issued by</string>
+    <string name="cert_fingerprint">SHA-256 fingerprint</string>
+    <string name="cert_valid_until">Valid until</string>
+    <string name="cert_trust">Trust and continue</string>
+    <string name="cert_note">Only this app trusts it. You can remove it in Settings. An authority that changes often has to be trusted again.</string>
+
+    <!-- Sign in -->
+    <string name="signin_title">Sign in</string>
+    <string name="signin_server">Server: %1$s</string>
+    <string name="signin_user">User name</string>
+    <string name="signin_password">Password</string>
+    <string name="signin_button">Sign in</string>
+    <string name="signin_revoked">This device was signed out by the server. Sign in again to continue.</string>
+    <string name="change_server">Change server</string>
+
+    <!-- Pairing (TV) -->
+    <string name="pair_title">Sign in with your phone or computer</string>
+    <string name="pair_step1">On a phone or computer signed in to your server, open:</string>
+    <string name="pair_step2">and type this code, or scan the code on the right.</string>
+    <string name="pair_scan">Scan with your phone</string>
+    <string name="pair_waiting">Waiting for approval…</string>
+    <string name="pair_denied">The request was refused.</string>
+    <string name="pair_retry">Get a new code</string>
+    <string name="pair_starting">Getting a code…</string>
+
+    <!-- Profiles -->
+    <string name="profiles_title">Who is watching?</string>
+    <string name="profiles_empty">This account has no profile yet. Create one on the server\'s web page.</string>
+    <string name="pin_title">PIN for %1$s</string>
+    <string name="pin_hint">Enter the profile PIN</string>
+    <string name="pin_invalid">That PIN is wrong.</string>
+    <string name="pin_locked">Too many wrong PINs. Try again in %1$d seconds.</string>
+    <string name="pin_confirm">Unlock</string>
+
+    <!-- Navigation -->
+    <string name="tab_home">Home</string>
+    <string name="tab_movies">Movies</string>
+    <string name="tab_shows">Shows</string>
+    <string name="tab_search">Search</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Home and lists -->
+    <string name="home_continue">Continue watching</string>
+    <string name="home_recent">Recently added</string>
+    <string name="home_empty_title">Nothing to watch yet</string>
+    <string name="home_empty_body">Add a library on the server and scan it. Titles show up here as soon as they are recognised.</string>
+    <string name="list_empty_title">No titles here</string>
+    <string name="list_empty_body">This library has nothing in this view yet.</string>
+    <string name="list_count">%1$d titles</string>
+    <string name="sort_name">A–Z</string>
+    <string name="sort_added">Newest</string>
+    <string name="sort_year">Year</string>
+    <string name="sort_rating">Rating</string>
+    <string name="filter_all">All</string>
+    <string name="filter_unwatched">Unwatched</string>
+    <string name="filter_partial">In progress</string>
+    <string name="filter_watched">Watched</string>
+    <string name="search_hint">Search movies, shows, people</string>
+    <string name="search_min">Type at least 2 characters.</string>
+    <string name="search_empty">No results for “%1$s”.</string>
+    <string name="search_movies">Movies</string>
+    <string name="search_shows">Shows</string>
+    <string name="search_episodes">Episodes</string>
+    <string name="search_people">People</string>
+    <string name="remaining_episodes">%1$d left</string>
+    <string name="percent_watched">%1$d%% watched</string>
+
+    <!-- Details -->
+    <string name="details_play">Play</string>
+    <string name="details_resume_short">Resume</string>
+    <string name="details_resume">Resume from %1$s</string>
+    <string name="details_from_start">Start over</string>
+    <string name="details_next_episode">Play %1$s</string>
+    <string name="details_mark_watched">Mark as watched</string>
+    <string name="details_mark_unwatched">Mark as unwatched</string>
+    <string name="details_seasons">Seasons</string>
+    <string name="details_episodes">Episodes</string>
+    <string name="details_season">Season %1$d</string>
+    <string name="details_specials">Specials</string>
+    <string name="details_episode_title">%1$dx%2$02d · %3$s</string>
+    <string name="details_cast">Cast</string>
+    <string name="details_director">Directed by %1$s</string>
+    <string name="details_disabled">This library is switched off on the server.</string>
+    <string name="details_no_file">There is no playable file for this title.</string>
+    <string name="details_versions">Version</string>
+    <string name="state_watched">Watched</string>
+    <string name="state_partial">In progress</string>
+    <string name="state_unwatched">Not watched</string>
+
+    <!-- Player -->
+    <string name="player_starting">Starting playback…</string>
+    <string name="player_reconnecting">Connection lost. Reconnecting…</string>
+    <string name="player_audio">Audio</string>
+    <string name="player_subtitles">Subtitles</string>
+    <string name="player_subtitles_off">Off</string>
+    <string name="player_subtitle_image">%1$s (picture subtitles)</string>
+    <string name="player_subtitle_unavailable">Not available on this device</string>
+    <string name="player_next_title">Next episode</string>
+    <string name="player_next_in">Playing in %1$d s</string>
+    <string name="player_play_now">Play now</string>
+    <string name="player_stay">Stay here</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_back10">Back 10 seconds</string>
+    <string name="player_forward30">Forward 30 seconds</string>
+    <string name="player_info">Playback details</string>
+    <string name="mode_direct">Direct Play</string>
+    <string name="mode_remux">Remux</string>
+    <string name="mode_audio_transcode">Audio converted</string>
+    <string name="mode_video_transcode">Video converted</string>
+    <string name="mode_why">Why not Direct Play:</string>
+    <string name="reason_container_unsupported">The container is not supported here</string>
+    <string name="reason_audio_track_not_default">The chosen audio track needs a separate stream</string>
+    <string name="reason_video_codec_unsupported">The video codec is not supported here</string>
+    <string name="reason_video_profile_unsupported">The video profile or bit depth is not supported here</string>
+    <string name="reason_video_level_unsupported">The video level is higher than this device handles</string>
+    <string name="reason_video_resolution_unsupported">The picture is larger than this device plays</string>
+    <string name="reason_hdr_unsupported">The video is HDR and this screen is not</string>
+    <string name="reason_video_codec_not_streamable">The video codec cannot be copied into a stream</string>
+    <string name="reason_audio_codec_unsupported">The audio format is not supported here</string>
+    <string name="reason_audio_codec_not_streamable">The audio format cannot be copied into a stream</string>
+    <string name="reason_image_subtitle_unsupported">Picture subtitles need to be drawn into the video</string>
+    <string name="reason_other">%1$s</string>
+
+    <string name="perr_title">This file cannot be played</string>
+    <string name="perr_video_transcode_disabled">This device needs the video converted, and video conversion is switched off on the server. An administrator can enable it in the server settings.</string>
+    <string name="perr_image_subtitle_unsupported">Only the picture subtitle needs video conversion, which is switched off on the server. Pick another subtitle or none.</string>
+    <string name="perr_audio_transcode_disabled">This device needs the audio converted, and audio conversion is switched off on the server.</string>
+    <string name="perr_hdr_unsupported">This is an HDR video and the server does not tone-map. Play it on an HDR screen.</string>
+    <string name="perr_hdr_transcode_unsupported">The HDR video would have to be re-encoded, which the server does not do.</string>
+    <string name="perr_video_transcode_4k_unsupported">A 4K video would need converting and this server is not cleared for that.</string>
+    <string name="perr_transcode_target_unsupported">This device does not declare a format the server can convert to.</string>
+    <string name="perr_video_stream_missing">The file has no video.</string>
+    <string name="perr_file_missing">The file is missing on the server. Rescan the library.</string>
+    <string name="perr_file_not_ready">The server has not finished reading this file. Try again in a moment.</string>
+    <string name="perr_stream_limit_reached">The server is already streaming as much as it is set to. Stop another stream and try again.</string>
+    <string name="perr_transcode_limit_reached">The server is converting another video right now. Try again in a moment.</string>
+    <string name="perr_stream_failed">The server could not prepare the stream. Check the server log.</string>
+    <string name="perr_stream_refused">The server stopped accepting this stream.</string>
+    <string name="perr_decode_failed">This device could not decode the file (%1$s).</string>
+    <string name="perr_network">The connection to the server was lost. Check the network and try again.</string>
+
+    <!-- Offline -->
+    <string name="offline_title">Cannot reach the server</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_server">Server</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_profile">Profile</string>
+    <string name="settings_switch_profile">Switch profile</string>
+    <string name="settings_sign_out">Sign out of this device</string>
+    <string name="settings_device">This device</string>
+    <string name="settings_device_scope_view">Watch only (television)</string>
+    <string name="settings_device_scope_full">Full access</string>
+    <string name="settings_certs">Trusted certificates</string>
+    <string name="settings_certs_count">%1$d trusted in this app</string>
+    <string name="settings_certs_clear">Remove</string>
+    <string name="settings_interface">Layout</string>
+    <string name="settings_ui_auto">Automatic</string>
+    <string name="settings_ui_phone">Touch (phone, tablet, car screen)</string>
+    <string name="settings_ui_tv">Television</string>
+    <string name="settings_restart_hint">Close and reopen the app to apply the layout.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_car_note">When the car reports that driving restrictions are active, playback is paused.</string>
+    <string name="car_driving_paused">Playback paused: not available while driving.</string>
+</resources>

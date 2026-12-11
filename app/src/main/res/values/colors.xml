@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="pms_bg">#FF0B0D12</color>
+    <color name="pms_surface">#FF131720</color>
+    <color name="pms_accent">#FFFF8A4C</color>
+</resources>
