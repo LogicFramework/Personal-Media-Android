@@ -50,6 +50,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale as drawScale
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -68,6 +69,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import ro.personalmedia.pms.cast.CastKind
+import ro.personalmedia.pms.cast.CastManager
+import ro.personalmedia.pms.cast.CastTarget
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ro.personalmedia.pms.AppViewModel
@@ -112,6 +116,7 @@ fun playerErrorText(e: PlayerError): String = when (e.code) {
     "stream_failed" -> stringResource(R.string.perr_stream_failed)
     "stream_refused" -> stringResource(R.string.perr_stream_refused)
     PlaybackController.START_TIMEOUT -> stringResource(R.string.perr_start_timeout, e.detail.toIntOrNull() ?: 45)
+    PlaybackController.CAST_FAILED -> stringResource(R.string.perr_cast_failed, if (e.detail.isBlank()) "" else " (${e.detail})")
     "decode_failed" -> stringResource(R.string.perr_decode_failed, e.detail)
     ro.personalmedia.pms.data.Codes.NETWORK, ro.personalmedia.pms.data.Codes.TIMEOUT, ro.personalmedia.pms.data.Codes.UNKNOWN_HOST -> stringResource(R.string.perr_network)
     else -> errorText(ro.personalmedia.pms.data.ApiException(0, e.code, e.detail))
@@ -125,7 +130,7 @@ fun modeLabel(mode: String): String = when (mode) {
     else -> stringResource(R.string.mode_direct)
 }
 
-private enum class Dialog { None, Audio, Subtitles, Info }
+private enum class Dialog { None, Audio, Subtitles, Info, Cast }
 
 @Composable
 fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
@@ -139,9 +144,11 @@ fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
         PlaybackController(
             context, api, vm.capabilities(), scope,
             TrackPrefs(profile?.preferredAudioLang, profile?.preferredSubtitleLang, profile?.subtitleMode ?: "off"),
-            route.titleId, route.isEpisode,
+            route.titleId, route.isEpisode, route.name,
         )
     }
+    val cast = remember { CastManager(context, scope) }
+    DisposableEffect(cast) { onDispose { cast.release() } }
     val ui by controller.ui.collectAsState()
 
     // Start once: read the file's audio tracks to apply the profile's language, then ask the server for a session.
@@ -271,7 +278,7 @@ fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
         }
         hint?.let { Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(24.dp)).background(Color(0xAA000000)).padding(horizontal = 18.dp, vertical = 8.dp)) { Text(it, color = Color.White, style = MaterialTheme.typography.titleMedium) } }
 
-        if (overlay && ui.phase != Phase.Error) Controls(controller, route, tv, onBack = { vm.back() }, onDialog = { dialog = it; wake() }, onActivity = { lastTouch = System.currentTimeMillis() })
+        if (overlay && ui.phase != Phase.Error) Controls(controller, route, tv, castable = !tv && !automotive, onBack = { vm.back() }, onDialog = { dialog = it; wake() }, onActivity = { lastTouch = System.currentTimeMillis() })
 
         ui.error?.let { e ->
             ErrorPanel(e, onRetry = controller::retry, onBack = { vm.back() })
@@ -321,12 +328,71 @@ fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
             },
             confirmButton = { PmsButton(stringResource(R.string.close), { dialog = Dialog.None }) },
         )
+        Dialog.Cast -> CastDialog(
+            cast = cast, activeName = ui.castName,
+            onPick = { t -> dialog = Dialog.None; controller.castTo(t, cast) },
+            onStop = { dialog = Dialog.None; controller.stopCasting() },
+            onMirror = {
+                dialog = Dialog.None
+                // Miracast belongs to the system: the phone's own cast settings do the connecting, and this screen is mirrored as it is.
+                val ok = runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                if (!ok) runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            },
+            onDismiss = { dialog = Dialog.None },
+        )
         Dialog.None -> Unit
     }
 }
 
 @Composable
-private fun Controls(c: PlaybackController, route: Route.Player, tv: Boolean, onBack: () -> Unit, onDialog: (Dialog) -> Unit, onActivity: () -> Unit) {
+private fun CastDialog(cast: CastManager, activeName: String?, onPick: (CastTarget) -> Unit, onStop: () -> Unit, onMirror: () -> Unit, onDismiss: () -> Unit) {
+    // Looking costs battery and network: only while this list is open.
+    DisposableEffect(cast) { cast.startDiscovery(); onDispose { cast.stopDiscovery() } }
+    val targets by cast.targets.collectAsState()
+    val scanning by cast.scanning.collectAsState()
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = Pms.Surface,
+        title = { Text(stringResource(R.string.cast_title), color = Pms.TextHi) },
+        text = {
+            LazyColumn(Modifier.widthIn(min = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (activeName != null) item("stop") {
+                    FocusBox(onStop, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(10.dp), container = Pms.Accent, focusedContainer = Pms.AccentHi) {
+                        Text(stringResource(R.string.cast_stop) + " · " + activeName, Modifier.padding(horizontal = 14.dp), color = Pms.OnAccent, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                items(targets.size, key = { targets[it].kind.name + targets[it].id }) { i ->
+                    val t = targets[i]
+                    FocusBox({ onPick(t) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(10.dp), container = if (t.name == activeName) Pms.SurfaceTop else Pms.SurfaceHigh) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.name, Modifier.weight(1f), color = Pms.TextHi, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(if (t.kind == CastKind.Google) R.string.cast_kind_google else R.string.cast_kind_dlna), color = Pms.TextMid, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                item("status") {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (scanning) androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), color = Pms.Accent, strokeWidth = 2.dp)
+                        val msg = if (targets.isNotEmpty()) (if (scanning) stringResource(R.string.cast_scanning) else "")
+                        else if (scanning) stringResource(R.string.cast_scanning) else stringResource(R.string.cast_none)
+                        if (msg.isNotEmpty()) Text(msg, color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item("mirror") {
+                    FocusBox(onMirror, Modifier.fillMaxWidth().height(60.dp), shape = RoundedCornerShape(10.dp), container = Pms.SurfaceHigh) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalArrangement = Arrangement.Center) {
+                            Text(stringResource(R.string.cast_mirror), color = Pms.TextHi, style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.cast_mirror_hint), color = Pms.TextMid, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { PmsButton(stringResource(R.string.close), onDismiss, primary = false) },
+    )
+}
+
+@Composable
+private fun Controls(c: PlaybackController, route: Route.Player, tv: Boolean, castable: Boolean, onBack: () -> Unit, onDialog: (Dialog) -> Unit, onActivity: () -> Unit) {
     val ui by c.ui.collectAsState()
     val big = if (tv) 64.dp else 52.dp
     val playFocus = remember { FocusRequester() }
@@ -336,7 +402,16 @@ private fun Controls(c: PlaybackController, route: Route.Player, tv: Boolean, on
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(170.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xDD000000)))))
         Row(Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             RoundButton("←", stringResource(R.string.back), 44.dp, onBack)
-            Text(route.name, Modifier.weight(1f), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.weight(1f)) {
+                Text(route.name, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                ui.castName?.let { n ->
+                    Text(
+                        stringResource(if (ui.castConnecting) R.string.cast_connecting else R.string.cast_playing_on, n),
+                        color = Pms.AccentHi, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (castable) CastButton(active = ui.castName != null, description = stringResource(R.string.player_cast), onClick = { onDialog(Dialog.Cast) })
             ModeBadge(ui.mode, onClick = { onDialog(Dialog.Info) })
         }
         // While a start is pending the centre buttons would sit on top of the status text, so they are hidden (not removed: TV focus lands on play).
@@ -353,6 +428,23 @@ private fun Controls(c: PlaybackController, route: Route.Player, tv: Boolean, on
                 if (ui.audio.size > 1) PmsButton(stringResource(R.string.player_audio), { onDialog(Dialog.Audio) }, primary = false, height = 38.dp)
                 if (ui.subtitles.isNotEmpty()) { Spacer(Modifier.size(8.dp)); PmsButton(stringResource(R.string.player_subtitles), { onDialog(Dialog.Subtitles) }, primary = false, height = 38.dp) }
             }
+        }
+    }
+}
+
+/** The Material "cast" glyph, drawn from its path so no icon library is needed. */
+private val CAST_PATH = "M21,3L3,3c-1.1,0 -2,0.9 -2,2v3h2L3,5h18v14h-7v2h7c1.1,0 2,-0.9 2,-2L23,5c0,-1.1 -0.9,-2 -2,-2zM1,18v3h3c0,-1.66 -1.34,-3 -3,-3zM1,14v2c2.76,0 5,2.24 5,5h2c0,-3.87 -3.13,-7 -7,-7zM1,10v2c4.97,0 9,4.03 9,9h2c0,-6.08 -4.93,-11 -11,-11z"
+
+@Composable
+private fun CastButton(active: Boolean, description: String, onClick: () -> Unit) {
+    val path = remember { androidx.compose.ui.graphics.vector.PathParser().parsePathString(CAST_PATH).toPath() }
+    FocusBox(
+        onClick, Modifier.size(44.dp).androidxSemantics(description), shape = CircleShape,
+        container = if (active) Pms.Accent else Color(0x99000000), focusedContainer = if (active) Pms.AccentHi else Color(0xCC262C3A),
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.size(24.dp)) {
+            val k = size.width / 24f
+            drawScale(k, k, pivot = Offset.Zero) { drawPath(path, if (active) Pms.OnAccent else Color.White) }
         }
     }
 }

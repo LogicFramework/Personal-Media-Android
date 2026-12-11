@@ -26,6 +26,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import ro.personalmedia.pms.cast.CastException
+import ro.personalmedia.pms.cast.CastManager
+import ro.personalmedia.pms.cast.CastTarget
+import ro.personalmedia.pms.cast.RemoteMedia
+import ro.personalmedia.pms.cast.RemoteSession
+import ro.personalmedia.pms.cast.RemoteState
+import ro.personalmedia.pms.cast.receiverCapabilities
 import ro.personalmedia.pms.data.Api
 import ro.personalmedia.pms.data.ApiException
 import ro.personalmedia.pms.data.AudioTrack
@@ -64,6 +71,9 @@ data class PlayerUi(
     val stage: StartStage = StartStage.Contacting,
     /** [android.os.SystemClock.elapsedRealtime] when the current start began; 0 when not starting. */
     val startedAtMs: Long = 0,
+    /** Name of the television the picture is sent to, while casting. */
+    val castName: String? = null,
+    val castConnecting: Boolean = false,
 )
 
 /** The profile's language preferences, applied by the client as the API describes. */
@@ -81,6 +91,7 @@ class PlaybackController(
     private val prefs: TrackPrefs,
     private val titleId: Long?,
     private val isEpisode: Boolean,
+    private val title: String = "",
 ) {
     private val appContext = context.applicationContext
     private val _ui = MutableStateFlow(PlayerUi())
@@ -104,6 +115,10 @@ class PlaybackController(
     private var streamUrl: String? = null
     private var watchdog: Job? = null
     private var firstFrameReady = false
+    private var remote: RemoteSession? = null
+    private var remoteTarget: CastTarget? = null
+    private var remoteJob: Job? = null
+    private var lastRemoteState: RemoteState? = null
 
     init {
         val media = api.client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(30, TimeUnit.SECONDS).build()
@@ -129,7 +144,19 @@ class PlaybackController(
         open(startMs, audioIndex, subtitleId)
     }
 
-    fun togglePlay() { if (player.isPlaying) player.pause() else player.play() }
+    fun togglePlay() {
+        val r = remote
+        if (r != null) { if (r.status.value.state == RemoteState.Playing) r.pause() else r.play() }
+        else if (player.isPlaying) player.pause() else player.play()
+    }
+
+    /** Whether the picture is playing now, on this device or on the television. */
+    private fun playingNow(): Boolean = remote?.let { it.status.value.state == RemoteState.Playing } ?: player.isPlaying
+
+    /** Position and length of the loaded media on whichever screen plays it. */
+    private fun mediaPosition(): Long = remote?.status?.value?.positionMs ?: player.currentPosition
+    private fun mediaDuration(): Long = remote?.let { r -> r.status.value.durationMs.takeIf { it > 0 } ?: C.TIME_UNSET } ?: player.duration
+    private fun seekMedia(ms: Long) { remote?.seek(ms) ?: player.seekTo(ms) }
 
     fun seekBy(deltaMs: Long) = seekTo(sourcePosition() + deltaMs)
 
@@ -138,12 +165,12 @@ class PlaybackController(
         touched = true
         val s = session ?: return
         if (s.mode == "direct") {
-            player.seekTo(target)
+            seekMedia(target)
         } else {
             val local = target - baseOffsetMs
-            val produced = player.duration
+            val produced = mediaDuration()
             if (local >= 0 && produced != C.TIME_UNSET && local <= produced - 3_000) {
-                player.seekTo(local)
+                seekMedia(local)
             } else {
                 restartRun(target)
             }
@@ -169,26 +196,32 @@ class PlaybackController(
     }
 
     fun retry() {
+        // A television that could not play it: the retry plays it on this device instead of asking the same television again.
+        if (remote != null && _ui.value.error?.code == CAST_FAILED) { stopCasting(); return }
         _ui.update { it.copy(error = null, phase = Phase.Starting, buffering = true) }
         open(sourcePosition(), session?.audioTracks?.firstOrNull { it.selected }?.index, _ui.value.selectedSubtitle)
     }
 
     fun onBackground() {
+        // The television keeps playing when the phone locks or another app comes up.
+        if (remote != null) return
         if (player.isPlaying) { player.pause() }
         report("paused", force = true)
     }
 
-    fun sourcePosition(): Long = (baseOffsetMs + player.currentPosition).coerceIn(0, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+    fun sourcePosition(): Long = (baseOffsetMs + mediaPosition()).coerceIn(0, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
 
     /** Stores the last position, ends the session on the server and frees the player. */
     fun close() {
         if (closed) return
         closed = true
-        tickJob?.cancel(); startJob?.cancel(); watchdog?.cancel()
+        tickJob?.cancel(); startJob?.cancel(); watchdog?.cancel(); remoteJob?.cancel()
         val s = session
         val pos = sourcePosition()
         val url = streamUrl
         val wasTouched = touched
+        remote?.stop()
+        remote = null
         player.release()
         if (s != null) {
             // Not tied to the screen scope, which is cancelled together with the screen.
@@ -214,7 +247,7 @@ class PlaybackController(
                     // Hand the old grant back first, keeping what was watched.
                     runCatching { if (touched && streamUrl != null) api.progress(streamUrl!!, startMs, "paused", release = true) else api.stopPlayback(old.id) }
                 }
-                val request = PlaybackRequest(fileId, "browser", startMs, audioIndex, subtitleId, if (forcedStream) caps.copy(containers = emptyList()) else caps)
+                val request = PlaybackRequest(fileId, "browser", startMs, audioIndex, subtitleId, activeCaps())
                 val s = api.startPlayback(request)
                 session = s
                 streamUrl = s.url
@@ -242,7 +275,12 @@ class PlaybackController(
         return wanted.coerceAtLeast(0)
     }
 
+    /** What to declare to the server: the television's common ground while casting, otherwise this device. */
+    private fun activeCaps() = remoteTarget?.takeIf { remote != null }?.let { receiverCapabilities(it.kind) }
+        ?: if (forcedStream) caps.copy(containers = emptyList()) else caps
+
     private fun attach(s: PlaybackSession, startMs: Long, subtitleId: Long?) {
+        if (remote != null) { attachRemote(s, startMs, subtitleId); return }
         val subs = s.subtitles
         val configs = subs.filter { it.url != null }.map { t ->
             val abs = api.resolve(t.url)!!
@@ -268,6 +306,105 @@ class PlaybackController(
         player.prepare()
         player.playWhenReady = true
         startTicker()
+    }
+
+    /** Hands the session's address to the television; subtitles go along as one WebVTT track. */
+    private fun attachRemote(s: PlaybackSession, startMs: Long, subtitleId: Long?) {
+        val r = remote ?: return
+        val subs = s.subtitles
+        val abs = api.resolve(s.url) ?: throw ApiException(0, Codes.BAD_RESPONSE, "Bad stream address")
+        val chosen = subtitleId ?: initialSubtitle(subs)
+        val sub = subs.firstOrNull { it.id == chosen && it.url != null }
+        val subUrl = sub?.let { t ->
+            val u = Uri.parse(api.resolve(t.url) ?: return@let null)
+            (if (baseOffsetMs > 0) u.buildUpon().appendQueryParameter("offset_ms", baseOffsetMs.toString()).build() else u).toString()
+        }
+        _ui.update {
+            it.copy(
+                mode = s.mode, reasons = s.reasons, audio = s.audioTracks, subtitles = subs, selectedSubtitle = if (subUrl != null) chosen else null,
+                durationMs = durationMs, positionMs = startMs, phase = Phase.Starting, stage = StartStage.Loading, castConnecting = false,
+            )
+        }
+        lastRemoteState = null
+        startTicker()
+        startJob = scope.launch {
+            try {
+                r.load(RemoteMedia(abs, s.contentType.ifBlank { "video/mp4" }, title, if (s.mode == "direct") startMs else 0, subUrl, sub?.language))
+            } catch (e: CastException) {
+                if (remote === r) castFailed(e.message ?: "")
+            }
+        }
+    }
+
+    // ---- Casting ----
+
+    /** Moves the viewing to a television: a new session fit for it, started where the film is now. */
+    fun castTo(target: CastTarget, manager: CastManager) {
+        if (closed) return
+        val position = sourcePosition()
+        val audio = session?.audioTracks?.firstOrNull { it.selected }?.index
+        val subtitle = _ui.value.selectedSubtitle
+        _ui.update { it.copy(castName = target.name, castConnecting = true) }
+        scope.launch {
+            val r = try {
+                manager.connect(target)
+            } catch (e: Exception) {
+                _ui.update { it.copy(castName = null, castConnecting = false, error = PlayerError(CAST_FAILED, e.message ?: "", true), phase = Phase.Error, buffering = false) }
+                return@launch
+            }
+            if (closed) { r.stop(); return@launch }
+            remote?.stop()
+            remote = r
+            remoteTarget = target
+            player.stop(); player.clearMediaItems()
+            observeRemote(r)
+            open(position, audio, subtitle)
+        }
+    }
+
+    /** Brings the viewing back to this device at the television's position. */
+    fun stopCasting() {
+        val r = remote ?: return
+        val position = sourcePosition()
+        val audio = session?.audioTracks?.firstOrNull { it.selected }?.index
+        val subtitle = _ui.value.selectedSubtitle
+        remoteJob?.cancel()
+        remote = null; remoteTarget = null
+        r.stop()
+        _ui.update { it.copy(castName = null, castConnecting = false, error = null) }
+        open(position, audio, subtitle)
+    }
+
+    private fun observeRemote(r: RemoteSession) {
+        remoteJob?.cancel()
+        remoteJob = scope.launch {
+            r.status.collect { st ->
+                if (remote !== r || st.state == lastRemoteState) return@collect
+                val before = lastRemoteState
+                lastRemoteState = st.state
+                when (st.state) {
+                    RemoteState.Loading -> _ui.update { it.copy(buffering = true) }
+                    RemoteState.Playing -> {
+                        recoverAttempts = 0; disarmWatchdog(); touched = true
+                        _ui.update { it.copy(phase = Phase.Playing, buffering = false, isPlaying = true, reconnecting = false, startedAtMs = 0) }
+                    }
+                    RemoteState.Paused -> {
+                        disarmWatchdog()
+                        _ui.update { it.copy(phase = Phase.Playing, buffering = false, isPlaying = false, startedAtMs = 0) }
+                        if (touched && before != null) report("paused", force = true)
+                    }
+                    RemoteState.Ended -> { disarmWatchdog(); onEnded() }
+                    RemoteState.Failed -> castFailed("")
+                    // The television went away (switched off, or the session was ended on it): carry on here.
+                    RemoteState.Disconnected -> { remoteJob = null; val keep = remote; remote = null; remoteTarget = null; keep?.stop(); _ui.update { it.copy(castName = null) }; open(sourcePosition(), session?.audioTracks?.firstOrNull { it.selected }?.index, _ui.value.selectedSubtitle) }
+                }
+            }
+        }
+    }
+
+    private fun castFailed(detail: String) {
+        disarmWatchdog()
+        _ui.update { it.copy(phase = Phase.Error, buffering = false, isPlaying = false, error = PlayerError(CAST_FAILED, detail, true)) }
     }
 
     private fun restartRun(target: Long) {
@@ -454,8 +591,8 @@ class PlaybackController(
             while (isActive) {
                 delay(500)
                 val p = sourcePosition()
-                _ui.update { it.copy(positionMs = p, bufferedMs = baseOffsetMs + player.bufferedPosition, durationMs = durationMs) }
-                if (player.isPlaying) report("playing")
+                _ui.update { it.copy(positionMs = p, bufferedMs = baseOffsetMs + (if (remote != null) mediaPosition() else player.bufferedPosition), durationMs = durationMs) }
+                if (playingNow()) report("playing")
             }
         }
     }
@@ -472,6 +609,7 @@ class PlaybackController(
 
     companion object {
         const val START_TIMEOUT = "start_timeout"
+        const val CAST_FAILED = "cast_failed"
         /** How long a start may take before the first frame: a direct file, and a file the server converts first. */
         private const val START_TIMEOUT_MS = 45_000L
         private const val CONVERT_START_TIMEOUT_MS = 90_000L

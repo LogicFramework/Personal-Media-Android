@@ -55,6 +55,22 @@ positions on screen, so nothing from the previous profile stays visible.
    leaving the player ends the session (`release:true`). Opening the title again resumes from the saved position. On Android Automotive playback
    also pauses on `onPause` as the car guidelines require.
 
+## Casting to a television
+
+The player's Cast button (phones and tablets only) opens one list of Google Cast receivers and DLNA renderers, plus a shortcut to the
+system's screen mirroring (Miracast). Choosing a television starts a **new playback session** at the current position, declaring the
+receiver's common ground instead of the phone's codecs (`receiverCapabilities`: MP4, H.264 up to 1080p, AAC stereo; `native_hls` true
+for Cast, false for DLNA). The receiver is given the session's `url` as an absolute address; the grant token in the path is the
+credential, so the receiver sends no header. Progress is reported from the television's position; leaving the player stops it.
+
+What the server and network must allow, none of it checked against a real server yet:
+- The receiver reaches the server directly (same LAN, or a public HTTPS address). A private CA, as in `docs/DEPLOYMENT.md`, is not
+  trusted by a Chromecast.
+- Chromecast's stock receiver needs CORS headers (`Access-Control-Allow-Origin`) on HLS playlists, segments and WebVTT subtitles.
+  Plain MP4 over `/stream/{token}/file` needs none.
+- DLNA renderers take one address and usually do not play HLS: a file that must be converted may need a progressive output from the server.
+  Subtitles are not sent to DLNA renderers.
+
 ## API gaps and suggestions
 
 No blocking gap was found while reading the contract. Observations for the server (none required to use the app):
