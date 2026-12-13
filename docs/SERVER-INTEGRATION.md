@@ -1,6 +1,8 @@
 # Server integration
 
-Built against the server revision `3e2bee9` (`docs/API.md`, `openapi.yaml`, `STREAMING.md`, `SECURITY.md`, `DEPLOYMENT.md`).
+> **Contract revision 2 (accounts, invitations, separate servers) is NOT implemented by the server.** Server HEAD `d8c39da` (branch `main`) has no `docs/mobile-contract-v2.md` and no `docs/contracts/mobile-v2/`. The client therefore talks to a **provisional** contract written down in [CLIENT-CONTRACT-V2.md](CLIENT-CONTRACT-V2.md) and exercised only against the mock server. Until the server publishes the real contract, the integration is open. The rows below marked *(v1, removed)* describe the old flow and are no longer used by the app.
+
+Older text built against the server revision `3e2bee9` (`docs/API.md`, `openapi.yaml`, `STREAMING.md`, `SECURITY.md`, `DEPLOYMENT.md`).
 JSON is snake_case, durations are milliseconds, errors are `application/problem+json` with a stable `code`.
 The server repository was only read, never changed.
 
@@ -9,11 +11,11 @@ The server repository was only read, never changed.
 | Screen / action | Calls |
 |---|---|
 | Server address | `GET /api/v1/server` must answer `{"product":"pms","api":1}` |
-| Phone sign-in | `POST /api/v1/devices` {username, password, name, platform `android`} gives token, device (scope `full`), account |
+| Phone sign-in *(v1, removed)* | `POST /api/v1/devices` {username, password, name, platform `android`} gives token, device (scope `full`), account |
 | TV pairing | `POST /api/v1/devices/pair` (platform `google_tv`), poll `POST /api/v1/devices/pair/token` at `interval`: 202 pending, 200 token (scope `view`), 403 `access_denied`, 410 `expired`, 429 + `Retry-After` |
 | Reconnect on start | `GET /api/v1/me` with the stored token; 401 shows "signed out by the server" and the sign-in screen |
 | Sign out | `POST /api/v1/auth/logout`, then the local token and cached data are wiped |
-| Profiles | `GET /api/v1/profiles`, `POST /api/v1/profiles/{id}/select` {pin?} (a `view` device selects with PIN only) |
+| Profiles *(v1, removed: one identity per account per server)* | `GET /api/v1/profiles`, `POST /api/v1/profiles/{id}/select` {pin?} (a `view` device selects with PIN only) |
 | Home | `GET /api/v1/home`: featured, continue watching, recently added |
 | Movies / Shows | `GET /api/v1/titles?kind=movie\|show&page&per_page=60&sort&reverse&state`, next page requested 12 items before the end |
 | Search | `GET /api/v1/search?q=` (debounced, 2+ characters) |
@@ -24,7 +26,7 @@ The server repository was only read, never changed.
 | Playback | below |
 
 Every request carries `Accept-Language` (the app language). A 401 on any authenticated call clears the session and returns to
-sign-in; `profile_required` returns to the profile screen. Changing profile or server clears all cached lists, details and
+sign-in; Changing server or account clears all cached lists, details and
 positions on screen, so nothing from the previous profile stays visible.
 
 ## Playback flow

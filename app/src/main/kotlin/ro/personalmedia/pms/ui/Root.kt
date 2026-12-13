@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,12 +42,16 @@ import ro.personalmedia.pms.ui.common.FocusBox
 import ro.personalmedia.pms.ui.common.HomeScreen
 import ro.personalmedia.pms.ui.common.LibraryScreen
 import ro.personalmedia.pms.ui.common.LoadingView
-import ro.personalmedia.pms.ui.common.OfflineScreen
+import ro.personalmedia.pms.ui.common.AccountScreen
+import ro.personalmedia.pms.ui.common.DevicesScreen
+import ro.personalmedia.pms.ui.common.RecoveryScreen
+import ro.personalmedia.pms.ui.common.ServerChip
+import ro.personalmedia.pms.ui.common.ServersScreen
+import ro.personalmedia.pms.ui.common.SwitchDialog
 import ro.personalmedia.pms.ui.common.PairingScreen
 import ro.personalmedia.pms.ui.common.PlayerScreen
 import ro.personalmedia.pms.ui.common.Pms
 import ro.personalmedia.pms.ui.common.PmsTheme
-import ro.personalmedia.pms.ui.common.ProfilesScreen
 import ro.personalmedia.pms.ui.common.SearchScreen
 import ro.personalmedia.pms.ui.common.ServerScreen
 import ro.personalmedia.pms.ui.common.SettingsScreen
@@ -57,15 +62,27 @@ fun PmsRoot(vm: AppViewModel) {
     val tv = vm.isTv
     PmsTheme(tv) {
         val stage by vm.stage.collectAsState()
+        val context = androidx.compose.ui.platform.LocalContext.current
+        // The server-hosted reCAPTCHA page opens in the system browser. No token is ever part of this address.
+        LaunchedEffect(Unit) {
+            vm.openBrowser.collect { url ->
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        BackHandler(enabled = stage == Stage.Connect || stage == Stage.Auth) { if (!vm.back()) (context as? android.app.Activity)?.finish() }
         Box(Modifier.fillMaxSize().background(Pms.Bg)) {
             when (val s = stage) {
                 Stage.Booting -> LoadingView()
-                Stage.Server -> ServerScreen(vm, tv)
-                is Stage.Auth -> if (tv) PairingScreen(vm, s.revoked) else SignInScreen(vm, s.revoked)
-                Stage.Profiles -> ProfilesScreen(vm, tv)
-                is Stage.Offline -> OfflineScreen(vm, s)
+                Stage.Connect -> ServerScreen(vm, tv)
+                Stage.Auth -> {
+                    val flow by vm.signInFlow.collectAsState()
+                    val f = flow
+                    if (tv || f == null) PairingScreen(vm) else SignInScreen(vm, f, tv = false)
+                }
+                is Stage.Problem -> RecoveryScreen(vm, s, tv)
                 Stage.Main -> MainShell(vm, tv)
             }
+            SwitchDialog(vm)
         }
     }
 }
@@ -92,6 +109,9 @@ private fun MainShell(vm: AppViewModel, tv: Boolean) {
             BackFab(vm)
         }
         Route.Settings -> Shell(vm, tv, tab, showTab = false) { SettingsScreen(vm, tv) }
+        Route.Servers -> Shell(vm, tv, tab, showTab = false) { ServersScreen(vm) }
+        Route.Devices -> Shell(vm, tv, tab, showTab = false) { DevicesScreen(vm) }
+        Route.Account -> Shell(vm, tv, tab, showTab = false) { AccountScreen(vm) }
         null -> Shell(vm, tv, tab, showTab = true) {
             when (tab) {
                 Tab.Home -> HomeScreen(vm, tv)
@@ -123,7 +143,8 @@ private fun Shell(vm: AppViewModel, tv: Boolean, tab: Tab, showTab: Boolean, con
     when {
         tv -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 48.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.app_short), color = Pms.Accent, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 18.dp))
+                Text(stringResource(R.string.app_short), color = Pms.Accent, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(end = 6.dp))
+                ServerChip(vm, Modifier.padding(end = 12.dp))
                 items.forEach { n -> TopTab(stringResource(n.label), showTab && tab == n.tab) { vm.selectTab(n.tab) } }
                 Box(Modifier.weight(1f))
                 TopTab(stringResource(R.string.tab_settings), !showTab) { vm.push(Route.Settings) }
@@ -135,9 +156,13 @@ private fun Shell(vm: AppViewModel, tv: Boolean, tab: Tab, showTab: Boolean, con
                 items.forEach { n -> NavButton(n, showTab && tab == n.tab, vertical = true) { vm.selectTab(n.tab) } }
                 NavButton(NavItem(Tab.Home, R.string.tab_settings, R.drawable.ic_settings), !showTab, vertical = true) { vm.push(Route.Settings) }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) { content() }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                ServerChip(vm, Modifier.padding(start = 12.dp, top = 6.dp))
+                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+            }
         }
         else -> Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            ServerChip(vm, Modifier.padding(start = 12.dp, top = 6.dp))
             Box(Modifier.weight(1f).fillMaxWidth()) { content() }
             Row(Modifier.fillMaxWidth().background(Pms.Surface).padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 items.forEach { n -> NavButton(n, showTab && tab == n.tab, vertical = false) { vm.selectTab(n.tab) } }

@@ -52,6 +52,17 @@ fun errorText(e: ApiException): String = when {
     e.code == Codes.BAD_RESPONSE -> stringResource(R.string.err_bad_response)
     e.code == "invalid_credentials" -> stringResource(R.string.err_invalid_credentials)
     e.code == "too_many_attempts" || e.code == "pin_locked" -> stringResource(R.string.err_too_many)
+    e.code == "code_invalid" -> stringResource(R.string.err_code_invalid)
+    e.code == "code_expired" -> stringResource(R.string.err_code_expired)
+    e.code == "code_locked" -> stringResource(R.string.err_code_locked)
+    e.code == "rate_limited" || e.status == 429 -> stringResource(R.string.err_rate_limited)
+    e.code == "resend_too_soon" -> stringResource(R.string.err_resend_soon)
+    e.code == "invitation_expired" -> stringResource(R.string.err_invitation_expired)
+    e.code == "invitation_used" -> stringResource(R.string.err_invitation_used)
+    e.code == "invitation_invalid" -> stringResource(R.string.err_invitation_invalid)
+    e.code == "transaction_expired" -> stringResource(R.string.err_transaction_expired)
+    e.code == "account_suspended" -> stringResource(R.string.err_account_suspended)
+    e.code == "access_expired" -> stringResource(R.string.err_access_expired)
     e.code == "unauthenticated" -> stringResource(R.string.err_unauthenticated)
     e.code == "forbidden" -> stringResource(R.string.err_forbidden)
     e.code == "not_found" -> stringResource(R.string.err_not_found)
@@ -121,8 +132,11 @@ fun Picture(url: String?, name: String, modifier: Modifier = Modifier, contentSc
         PosterPlaceholder(name, modifier)
     } else {
         Box(modifier.background(Pms.SurfaceHigh)) {
+            // The cache key carries the instance id: two servers can hold the same numeric id and even the same address over time.
+            val key = ro.personalmedia.pms.Http.scope + "|" + url
+            val request = coil3.request.ImageRequest.Builder(coil3.compose.LocalPlatformContext.current).data(url).memoryCacheKey(key).diskCacheKey(key).build()
             AsyncImage(
-                model = url, contentDescription = name, contentScale = contentScale, modifier = Modifier.fillMaxSize(),
+                model = request, contentDescription = name, contentScale = contentScale, modifier = Modifier.fillMaxSize(),
                 error = null,
             )
         }

@@ -10,7 +10,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Encrypts small secrets (the device token) with a key that never leaves the Android Keystore. */
-class SecretBox(private val alias: String = "pms_device_token") {
+class SecretBox(private val alias: String = "pms_device_token") : Sealer {
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (ks.getKey(alias, null) as? SecretKey)?.let { return it }
@@ -25,7 +25,7 @@ class SecretBox(private val alias: String = "pms_device_token") {
         return gen.generateKey()
     }
 
-    fun seal(plain: String): String {
+    override fun seal(plain: String): String {
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key())
         val out = c.doFinal(plain.toByteArray())
@@ -33,7 +33,7 @@ class SecretBox(private val alias: String = "pms_device_token") {
     }
 
     /** Null when the blob is unreadable (key lost after a restore, for example): the person signs in again. */
-    fun open(sealed: String): String? = try {
+    override fun open(sealed: String): String? = try {
         val (iv, data) = sealed.split(":", limit = 2)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(iv, Base64.NO_WRAP)))

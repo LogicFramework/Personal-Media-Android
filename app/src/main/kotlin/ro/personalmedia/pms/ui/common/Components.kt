@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -82,7 +83,7 @@ fun PmsButton(
 ) {
     FocusBox(
         onClick = onClick, enabled = enabled, focusRequester = focusRequester,
-        modifier = modifier.height(height),
+        modifier = modifier.heightIn(min = height),
         shape = RoundedCornerShape(height / 2),
         container = if (primary) Pms.Accent else Pms.SurfaceHigh,
         focusedContainer = if (primary) Pms.AccentHi else Pms.SurfaceTop,
@@ -90,7 +91,7 @@ fun PmsButton(
         Text(
             text, modifier = Modifier.padding(horizontal = 22.dp),
             color = if (primary) Pms.OnAccent else Pms.TextHi,
-            style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }

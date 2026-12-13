@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import ro.personalmedia.pms.AppViewModel
 import ro.personalmedia.pms.BuildConfig
 import ro.personalmedia.pms.R
+import ro.personalmedia.pms.Route
 
 @Composable
 private fun Block(title: String, content: @Composable () -> Unit) {
@@ -38,36 +39,34 @@ private fun Block(title: String, content: @Composable () -> Unit) {
 
 @Composable
 fun SettingsScreen(vm: AppViewModel, tv: Boolean) {
-    val server by vm.serverUrl.collectAsState()
-    val profile by vm.profile.collectAsState()
+    val active = vm.activeEntry
     var mode by remember { mutableStateOf(vm.uiModeSetting) }
-    var certs by remember { mutableStateOf(vm.trustedAnchorCount) }
+    var certs by remember(active?.instanceId) { mutableStateOf(active?.let { vm.trustedCount(it.instanceId) } ?: 0) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
             item { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi) }
             item {
                 Block(stringResource(R.string.settings_server)) {
-                    Text(server ?: "", color = Pms.TextHi, style = MaterialTheme.typography.bodyLarge)
-                    PmsButton(stringResource(R.string.change_server), vm::changeServer, primary = false)
+                    Text(active?.label ?: "", color = Pms.TextHi, style = MaterialTheme.typography.bodyLarge)
+                    Text(active?.baseUrl ?: "", color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                    PmsButton(stringResource(R.string.settings_servers), { vm.push(Route.Servers) }, primary = false)
                 }
             }
             item {
                 Block(stringResource(R.string.settings_account)) {
-                    Text(vm.accountName ?: "", color = Pms.TextHi, style = MaterialTheme.typography.bodyLarge)
+                    Text(active?.displayName ?: active?.accountEmail ?: "", color = Pms.TextHi, style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(if (vm.deviceScope == "view") R.string.settings_device_scope_view else R.string.settings_device_scope_full) + " · " + vm.deviceName, color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        PmsButton(stringResource(R.string.settings_switch_profile), vm::openProfiles, primary = false)
-                        PmsButton(stringResource(R.string.settings_sign_out), vm::signOut, primary = false)
+                        PmsButton(stringResource(R.string.settings_my_account), { vm.push(Route.Account) }, primary = false)
+                        PmsButton(stringResource(R.string.settings_devices), { vm.push(Route.Devices) }, primary = false)
                     }
+                    PmsButton(stringResource(R.string.servers_sign_out), { active?.let { vm.signOutOf(it.instanceId) } }, primary = false)
                 }
-            }
-            profile?.let { p ->
-                item { Block(stringResource(R.string.settings_profile)) { Text(p.name, color = Pms.TextHi, style = MaterialTheme.typography.bodyLarge) } }
             }
             item {
                 Block(stringResource(R.string.settings_certs)) {
                     Text(stringResource(R.string.settings_certs_count, certs), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
-                    if (certs > 0) PmsButton(stringResource(R.string.settings_certs_clear), { vm.clearTrustedCertificates(); certs = 0 }, primary = false)
+                    if (certs > 0) PmsButton(stringResource(R.string.settings_certs_clear), { active?.let { vm.clearTrustedCertificates(it.instanceId) }; certs = 0 }, primary = false)
                 }
             }
             item {

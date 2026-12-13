@@ -9,16 +9,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -38,9 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -52,10 +51,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import ro.personalmedia.pms.AppViewModel
 import ro.personalmedia.pms.CertPrompt
-import ro.personalmedia.pms.Loadable
+import ro.personalmedia.pms.FoundServer
 import ro.personalmedia.pms.R
+import ro.personalmedia.pms.Recovery
 import ro.personalmedia.pms.Stage
-import ro.personalmedia.pms.data.Profile
+import ro.personalmedia.pms.data.LocalError
+import ro.personalmedia.pms.data.SignInFlow
+import ro.personalmedia.pms.data.Step
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
@@ -74,45 +76,100 @@ private fun Wordmark() {
     }
 }
 
+/** The common frame of the setup screens: centred, scrollable and above the keyboard, so large fonts never hide a button. */
 @Composable
-fun ServerScreen(vm: AppViewModel, tv: Boolean) {
-    val form by vm.serverForm.collectAsState()
-    var address by rememberSaveable { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-
+private fun SetupFrame(tv: Boolean, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(Pms.Bg).safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
             Modifier.widthIn(max = if (tv) 720.dp else 480.dp).padding(24.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Wordmark()
-            Text(stringResource(R.string.server_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
-            Text(stringResource(R.string.server_hint), style = MaterialTheme.typography.bodyLarge, color = Pms.TextMid)
-            OutlinedTextField(
-                value = address, onValueChange = { address = it }, singleLine = true,
-                label = { Text(stringResource(R.string.server_field)) },
-                modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = fieldColors(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) vm.connect(address) }),
-                enabled = !form.busy,
-            )
-            form.error?.let { e ->
-                if (form.cert == null) Text(errorText(e), color = Pms.Error, style = MaterialTheme.typography.bodyMedium)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PmsButton(stringResource(R.string.server_connect), onClick = { vm.connect(address) }, enabled = address.isNotBlank() && !form.busy)
-                if (form.busy) {
-                    CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
-                    Text(stringResource(R.string.server_checking), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk", true) || android.os.Build.MODEL.contains("emulator", true)) {
-                Text(stringResource(R.string.server_emulator_hint), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            content = content,
+        )
+    }
+}
+
+/** Connect to server / Add server: the address, an optional invitation, and the server's own name and identity to confirm. */
+@Composable
+fun ServerScreen(vm: AppViewModel, tv: Boolean) {
+    val form by vm.serverForm.collectAsState()
+    var address by rememberSaveable { mutableStateOf(vm.suggestedAddress.orEmpty()) }
+    var invite by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val go = { if (address.isNotBlank() || invite.isNotBlank()) vm.connect(address, invite) }
+
+    SetupFrame(tv) {
+        Wordmark()
+        Text(stringResource(R.string.server_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
+        Text(stringResource(R.string.server_hint), style = MaterialTheme.typography.bodyLarge, color = Pms.TextMid)
+        Text(stringResource(R.string.server_network_hint), style = MaterialTheme.typography.bodyMedium, color = Pms.TextLow)
+        if (vm.suggestedAddress != null && address == vm.suggestedAddress) Text(stringResource(R.string.server_legacy_note), style = MaterialTheme.typography.bodyMedium, color = Pms.AccentHi)
+        OutlinedTextField(
+            value = address, onValueChange = { address = it }, singleLine = true,
+            label = { Text(stringResource(R.string.server_field)) },
+            modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = fieldColors(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+            enabled = !form.busy,
+        )
+        OutlinedTextField(
+            value = invite, onValueChange = { invite = it }, singleLine = true,
+            label = { Text(stringResource(R.string.invite_field)) },
+            supportingText = { Text(stringResource(R.string.invite_hint), color = Pms.TextLow) },
+            modifier = Modifier.fillMaxWidth(), colors = fieldColors(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { go() }),
+            enabled = !form.busy,
+        )
+        form.error?.let { e -> if (form.cert == null) Text(errorText(e), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
+        form.unsupported?.let { Text(stringResource(R.string.server_unsupported, it), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PmsButton(stringResource(R.string.server_connect), onClick = { go() }, enabled = (address.isNotBlank() || invite.isNotBlank()) && !form.busy)
+            if (vm.canCancelAdd) PmsButton(stringResource(R.string.cancel), onClick = vm::cancelAuth, primary = false)
+            if (form.busy) {
+                CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                Text(stringResource(R.string.server_checking), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
             }
         }
-        form.cert?.let { CertificateDialog(it, onTrust = vm::trustCertificate, onCancel = vm::dismissCertificate) }
+        if (android.os.Build.FINGERPRINT.contains("generic") || android.os.Build.MODEL.contains("sdk", true) || android.os.Build.MODEL.contains("emulator", true)) {
+            Text(stringResource(R.string.server_emulator_hint), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+        }
     }
+    form.cert?.let { CertificateDialog(it, onTrust = vm::trustCertificate, onCancel = vm::dismissCertificate) }
+    form.found?.let { FoundDialog(it, onConfirm = vm::confirmFound, onCancel = vm::dismissFound) }
+}
+
+/** Name, address and identity of the server, shown before anything is stored or signed in to. */
+@Composable
+private fun FoundDialog(f: FoundServer, onConfirm: () -> Unit, onCancel: () -> Unit) {
+    val title = when (f.kind) {
+        FoundServer.Kind.New -> R.string.found_title_new
+        FoundServer.Kind.AlreadyAdded -> R.string.found_title_existing
+        FoundServer.Kind.NewAddress -> R.string.found_title_address
+        FoundServer.Kind.IdentityChanged -> R.string.found_title_changed
+    }
+    val body = when (f.kind) {
+        FoundServer.Kind.New -> null
+        FoundServer.Kind.AlreadyAdded -> R.string.found_body_existing
+        FoundServer.Kind.NewAddress -> R.string.found_body_address
+        FoundServer.Kind.IdentityChanged -> R.string.found_body_changed
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = Pms.Surface,
+        title = { Text(stringResource(title), color = if (f.kind == FoundServer.Kind.IdentityChanged) Pms.Error else Pms.TextHi) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                body?.let { Text(stringResource(it), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium) }
+                KeyValueRow(stringResource(R.string.found_name), f.name)
+                KeyValueRow(stringResource(R.string.found_address), f.base.toString())
+                KeyValueRow(stringResource(R.string.found_id), f.instanceId.take(12))
+                if (f.invitationToken != null) Text(stringResource(R.string.found_invitation), color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.found_note), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+            }
+        },
+        confirmButton = { PmsButton(stringResource(if (f.kind == FoundServer.Kind.AlreadyAdded) R.string.found_switch else R.string.found_continue), onConfirm) },
+        dismissButton = { PmsButton(stringResource(R.string.cancel), onCancel, primary = false) },
+    )
 }
 
 @Composable
@@ -137,43 +194,120 @@ fun CertificateDialog(c: CertPrompt, onTrust: () -> Unit, onCancel: () -> Unit) 
     )
 }
 
+/**
+ * Phone and tablet sign-in. Members: email, the server-hosted reCAPTCHA in the browser, a six-digit code. Administrators may choose a
+ * password instead; that choice is the same link for every visitor and never depends on what was typed.
+ */
 @Composable
-fun SignInScreen(vm: AppViewModel, revoked: Boolean) {
-    val form by vm.signInForm.collectAsState()
-    val server by vm.serverUrl.collectAsState()
+fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
+    val st by flow.state.collectAsState()
+    val server by vm.authServer.collectAsState()
+    var email by rememberSaveable { mutableStateOf("") }
+    var code by rememberSaveable { mutableStateOf("") }
     var user by rememberSaveable { mutableStateOf("") }
     var pass by rememberSaveable { mutableStateOf("") }
-    Box(Modifier.fillMaxSize().background(Pms.Bg).safeDrawingPadding().imePadding(), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 480.dp).padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Wordmark()
-            Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
-            Text(stringResource(R.string.signin_server, server ?: ""), style = MaterialTheme.typography.bodyMedium, color = Pms.TextLow)
-            if (revoked) Text(stringResource(R.string.signin_revoked), color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(
-                value = user, onValueChange = { user = it }, singleLine = true, label = { Text(stringResource(R.string.signin_user)) },
-                modifier = Modifier.fillMaxWidth(), colors = fieldColors(), enabled = !form.busy,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                value = pass, onValueChange = { pass = it }, singleLine = true, label = { Text(stringResource(R.string.signin_password)) },
-                modifier = Modifier.fillMaxWidth(), colors = fieldColors(), enabled = !form.busy,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { vm.signIn(user, pass) }),
-            )
-            form.error?.let { Text(errorText(it), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PmsButton(stringResource(R.string.signin_button), onClick = { vm.signIn(user, pass) }, enabled = user.isNotBlank() && pass.isNotEmpty() && !form.busy)
-                PmsButton(stringResource(R.string.change_server), onClick = vm::changeServer, primary = false)
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(st.step) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
+    // A wrong code is cleared so the next try starts empty; a finished sign-in leaves nothing behind.
+    LaunchedEffect(st.error, st.step) { if (st.error != null || st.step != Step.Code) code = "" }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(st.step) { runCatching { focus.requestFocus() } }
+
+    SetupFrame(tv) {
+        Wordmark()
+        Text(stringResource(if (st.step == Step.Admin) R.string.admin_title else R.string.signin_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
+        server?.let { Text(stringResource(R.string.signin_server, it.name + " · " + it.base.host), style = MaterialTheme.typography.bodyMedium, color = Pms.TextLow) }
+        if (flow.hasInvitation) Text(stringResource(if (st.invitation?.state == "valid" || st.invitation == null) R.string.invite_banner else R.string.invite_problem), color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium)
+        when (st.step) {
+            Step.Email -> {
+                OutlinedTextField(
+                    value = email, onValueChange = { email = it }, singleLine = true, label = { Text(stringResource(R.string.signin_email)) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = fieldColors(), enabled = !st.busy,
+                    isError = st.localError == LocalError.BadEmail,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { flow.submitEmail(email) }),
+                )
+                if (st.localError == LocalError.BadEmail) Text(stringResource(R.string.signin_email_bad), color = Pms.Error, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.signin_email_note), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmsButton(stringResource(R.string.signin_send_code), onClick = { flow.submitEmail(email) }, enabled = email.isNotBlank() && !st.busy)
+                    if (vm.canCancelAdd || vm.activeEntry != null) PmsButton(stringResource(R.string.cancel), onClick = vm::cancelAuth, primary = false)
+                    if (st.busy) CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                }
+                PmsButton(stringResource(R.string.admin_link), onClick = { flow.adminPasswordChoice(true) }, primary = false)
+            }
+            Step.Captcha -> {
+                Text(stringResource(R.string.captcha_title), color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.captcha_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                st.captchaUrl?.let { Text(it, color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium) }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                    PmsButton(stringResource(R.string.captcha_open), onClick = flow::reopenBrowser, primary = false)
+                    PmsButton(stringResource(R.string.cancel), onClick = flow::changeEmail, primary = false)
+                }
+            }
+            Step.Code -> {
+                Text(stringResource(R.string.code_sent, st.masked), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
+                val label = stringResource(R.string.code_field)
+                OutlinedTextField(
+                    // Paste works with spaces or a dash; only digits stay, so a leading zero is never lost (it is text, not a number).
+                    value = code, onValueChange = { code = it.filter(Char::isDigit).take(SignInFlow.CODE_LENGTH) }, singleLine = true,
+                    label = { Text(label) }, enabled = !st.busy && !st.codeDead, isError = st.localError == LocalError.BadCode || st.error != null,
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = label },
+                    textStyle = androidx.compose.ui.text.TextStyle(fontSize = 28.sp, letterSpacing = 8.sp, fontFamily = FontFamily.Monospace, color = Pms.TextHi),
+                    colors = fieldColors(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { flow.submitCode(code) }),
+                )
+                if (st.localError == LocalError.BadCode) Text(stringResource(R.string.code_bad), color = Pms.Error, style = MaterialTheme.typography.bodyMedium)
+                val expiresIn = ((st.codeExpiresAtMs - now) / 1000).coerceAtLeast(0)
+                Text(
+                    if (st.codeDead || expiresIn == 0L) stringResource(R.string.code_dead) else stringResource(R.string.code_expires, formatTime(expiresIn * 1000)),
+                    color = if (st.codeDead || expiresIn == 0L) Pms.Error else Pms.TextLow, style = MaterialTheme.typography.labelMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmsButton(stringResource(R.string.code_verify), onClick = { flow.submitCode(code) }, enabled = code.length == SignInFlow.CODE_LENGTH && !st.busy && !st.codeDead)
+                    if (st.busy) CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                }
+                val wait = ((st.resendAtMs - now) / 1000).coerceAtLeast(0)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmsButton(
+                        if (wait > 0) stringResource(R.string.code_resend_in, wait.toInt()) else stringResource(R.string.code_resend),
+                        onClick = flow::resend, primary = false, enabled = wait == 0L && !st.busy,
+                    )
+                    PmsButton(stringResource(R.string.code_change_email), onClick = flow::changeEmail, primary = false)
+                }
+            }
+            Step.Admin -> {
+                OutlinedTextField(
+                    value = user, onValueChange = { user = it }, singleLine = true, label = { Text(stringResource(R.string.signin_user)) },
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = fieldColors(), enabled = !st.busy,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                )
+                OutlinedTextField(
+                    value = pass, onValueChange = { pass = it }, singleLine = true, label = { Text(stringResource(R.string.signin_password)) },
+                    modifier = Modifier.fillMaxWidth(), colors = fieldColors(), enabled = !st.busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { flow.submitAdminPassword(user, pass) }),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmsButton(stringResource(R.string.signin_button), onClick = { flow.submitAdminPassword(user, pass) }, enabled = user.isNotBlank() && pass.isNotEmpty() && !st.busy)
+                    if (st.busy) CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                }
+                PmsButton(stringResource(R.string.admin_use_code), onClick = { flow.adminPasswordChoice(false) }, primary = false)
             }
         }
+        st.error?.let { Text(errorText(it), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
+        if (st.step != Step.Captcha) PmsButton(stringResource(R.string.change_server), onClick = vm::cancelAuth, primary = false)
     }
 }
 
-/** Television sign-in: the code, the address and a QR code; the password is typed on the phone, never here. */
+/** Television sign-in: the code, the address and a QR code; approval happens on a signed-in phone or computer, nothing is typed here. */
 @Composable
-fun PairingScreen(vm: AppViewModel, revoked: Boolean) {
+fun PairingScreen(vm: AppViewModel) {
     val p by vm.pair.collectAsState()
+    val server by vm.authServer.collectAsState()
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
     val focus = remember { FocusRequester() }
@@ -183,11 +317,11 @@ fun PairingScreen(vm: AppViewModel, revoked: Boolean) {
                 Wordmark()
                 Spacer(Modifier.height(8.dp))
                 Text(stringResource(R.string.pair_title), style = MaterialTheme.typography.displayLarge, color = Pms.TextHi)
-                if (revoked) Text(stringResource(R.string.signin_revoked), color = Pms.AccentHi, style = MaterialTheme.typography.bodyLarge)
+                server?.let { Text(stringResource(R.string.signin_server, it.name + " · " + it.base.host), color = Pms.TextLow, style = MaterialTheme.typography.bodyLarge) }
                 when {
-                    p.denied -> {
-                        Text(stringResource(R.string.pair_denied), color = Pms.Error, style = MaterialTheme.typography.titleLarge)
-                        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    p.denied || p.expired -> {
+                        Text(stringResource(if (p.denied) R.string.pair_denied else R.string.pair_expired), color = Pms.Error, style = MaterialTheme.typography.titleLarge)
+                        LaunchedEffect(p.denied, p.expired) { runCatching { focus.requestFocus() } }
                         PmsButton(stringResource(R.string.pair_retry), vm::startPairing, focusRequester = focus, height = 56.dp)
                     }
                     p.userCode == null -> {
@@ -202,22 +336,29 @@ fun PairingScreen(vm: AppViewModel, revoked: Boolean) {
                         Text(stringResource(R.string.pair_step1), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
                         Text(p.verificationUrl ?: "", color = Pms.AccentHi, style = MaterialTheme.typography.headlineMedium)
                         Text(stringResource(R.string.pair_step2), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
+                        val spoken = (p.userCode ?: "").replace("-", " ").toCharArray().joinToString(" ")
                         Text(
                             p.userCode ?: "", color = Pms.TextHi, fontSize = 64.sp, fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Monospace, letterSpacing = 6.sp,
+                            fontFamily = FontFamily.Monospace, letterSpacing = 6.sp, modifier = Modifier.semantics { contentDescription = spoken },
                         )
                         val left = ((p.expiresAtMs - now) / 1000).coerceAtLeast(0)
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(22.dp), color = Pms.Accent, strokeWidth = 3.dp)
-                            Text(stringResource(R.string.pair_waiting) + "  " + formatTime(left * 1000), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                stringResource(R.string.pair_waiting) + "  " + formatTime(left * 1000), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.semantics { contentDescription = "" },
+                            )
                         }
+                        Text(stringResource(R.string.pair_no_typing), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
                         p.error?.let { Text(errorText(it), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                PmsButton(stringResource(R.string.change_server), vm::changeServer, primary = false)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PmsButton(stringResource(R.string.pair_cancel), vm::cancelAuth, primary = false)
+                }
             }
-            if (p.qrText != null) {
+            if (p.qrText != null && !p.denied && !p.expired) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     QrCode(p.qrText!!, 280.dp)
                     Text(stringResource(R.string.pair_scan), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
@@ -227,98 +368,45 @@ fun PairingScreen(vm: AppViewModel, revoked: Boolean) {
     }
 }
 
+/** The selected server cannot be shown. Every way out keeps the other servers' sessions untouched. */
 @Composable
-fun ProfilesScreen(vm: AppViewModel, tv: Boolean) {
-    val profiles by vm.profiles.collectAsState()
-    val pin by vm.pin.collectAsState()
-    val first = remember { FocusRequester() }
-    Box(Modifier.fillMaxSize().background(Pms.Bg)) {
-        when (val l = profiles) {
-            Loadable.Loading -> LoadingView()
-            is Loadable.Failed -> MessageView(stringResource(R.string.offline_title), errorText(l.error), action = stringResource(R.string.retry), onAction = vm::loadProfiles,
-                secondary = stringResource(R.string.change_server), onSecondary = vm::changeServer)
-            is Loadable.Ready -> {
-                if (l.value.isEmpty()) {
-                    MessageView(stringResource(R.string.profiles_title), stringResource(R.string.profiles_empty), action = stringResource(R.string.retry), onAction = vm::loadProfiles,
-                        secondary = stringResource(R.string.settings_sign_out), onSecondary = vm::signOut)
-                } else {
-                    LaunchedEffect(l.value) { runCatching { first.requestFocus() } }
-                    Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Text(stringResource(R.string.profiles_title), style = MaterialTheme.typography.displayLarge, color = Pms.TextHi)
-                        Spacer(Modifier.height(32.dp))
-                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 36.dp else 20.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)) {
-                            itemsIndexed(l.value, key = { _, p -> p.id }) { i, p ->
-                                ProfileTile(p, if (tv) 150.dp else 104.dp, if (i == 0) first else null) { vm.chooseProfile(p) }
-                            }
-                        }
-                        Spacer(Modifier.height(40.dp))
-                        PmsButton(stringResource(R.string.settings_sign_out), vm::signOut, primary = false)
-                    }
-                }
-            }
-        }
-        pin?.let { PinDialog(it.profile, it.error, it.busy, onSubmit = vm::submitPin, onCancel = vm::cancelPin) }
-    }
-}
-
-private fun avatarColor(avatar: String): Color = when (avatar) {
-    "fox" -> Color(0xFFFF8A4C); "owl" -> Color(0xFF8E7CFF); "cat" -> Color(0xFF4CC9F0); "bear" -> Color(0xFFB5835A)
-    "frog" -> Color(0xFF4CD8A0); "panda" -> Color(0xFFDDE1EA); "rocket" -> Color(0xFFFF5F52); else -> Color(0xFFFFD166)
-}
-
-@Composable
-private fun ProfileTile(p: Profile, size: androidx.compose.ui.unit.Dp, focusRequester: FocusRequester?, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        FocusBox(onClick, Modifier.size(size), shape = RoundedCornerShape(size / 2), container = avatarColor(p.avatar).copy(alpha = 0.22f), focusedContainer = avatarColor(p.avatar).copy(alpha = 0.4f), focusScale = 1.1f, focusRequester = focusRequester) {
-            Text(p.name.take(1).uppercase(), color = avatarColor(p.avatar), fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold)
-            if (p.hasPin) Text("🔒", Modifier.align(Alignment.BottomEnd).padding(end = (size.value * 0.16f).dp, bottom = (size.value * 0.1f).dp), fontSize = (size.value * 0.14f).sp)
-        }
-        Text(p.name, color = Pms.TextHi, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-    }
-}
-
-@Composable
-fun PinDialog(profile: Profile, error: ro.personalmedia.pms.data.ApiException?, busy: Boolean, onSubmit: (String) -> Unit, onCancel: () -> Unit) {
-    var pin by rememberSaveable { mutableStateOf("") }
+fun RecoveryScreen(vm: AppViewModel, st: Stage.Problem, tv: Boolean) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onCancel, containerColor = Pms.Surface,
-        title = { Text(stringResource(R.string.pin_title, profile.name), color = Pms.TextHi) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = pin, onValueChange = { v -> pin = v.filter { it.isDigit() }.take(8) }, singleLine = true,
-                    label = { Text(stringResource(R.string.pin_hint)) }, colors = fieldColors(), enabled = !busy,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (pin.length >= 4) onSubmit(pin) }),
-                    modifier = Modifier.focusRequester(focus),
-                )
-                error?.let {
-                    val msg = if (it.code == "invalid_pin") stringResource(R.string.pin_invalid)
-                    else if (it.code == "pin_locked") stringResource(R.string.pin_locked, it.retryAfterSec ?: 60) else errorText(it)
-                    Text(msg, color = Pms.Error, style = MaterialTheme.typography.bodyMedium)
-                }
+    val others = vm.servers.collectAsState().value.filter { it.instanceId != st.entry.instanceId }
+    SetupFrame(tv) {
+        Wordmark()
+        Text(st.entry.label, style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
+        Text(st.entry.baseUrl, style = MaterialTheme.typography.bodyMedium, color = Pms.TextLow)
+        when (val r = st.recovery) {
+            is Recovery.Unreachable -> {
+                Text(stringResource(R.string.recover_offline), color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
+                Text(errorText(r.error), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                PmsButton(stringResource(R.string.retry), vm::retryBoot, focusRequester = focus)
             }
-        },
-        confirmButton = { PmsButton(stringResource(R.string.pin_confirm), { onSubmit(pin) }, enabled = pin.length >= 4 && !busy) },
-        dismissButton = { PmsButton(stringResource(R.string.cancel), onCancel, primary = false) },
-    )
-}
-
-@Composable
-fun OfflineScreen(vm: AppViewModel, stage: Stage.Offline) {
-    Box(Modifier.fillMaxSize().background(Pms.Bg)) {
-        val focus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-        MessageView(
-            stringResource(R.string.offline_title), errorText(stage.error),
-            action = stringResource(R.string.retry), onAction = vm::retryBoot, actionModifier = Modifier.focusRequester(focus),
-            secondary = stringResource(R.string.change_server), onSecondary = vm::changeServer,
-        )
+            is Recovery.SignedOut -> {
+                Text(stringResource(R.string.recover_signed_out), color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(if (r.code == "account_suspended") R.string.recover_suspended else if (r.code == "access_expired") R.string.recover_expired else R.string.signin_revoked), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                PmsButton(stringResource(R.string.recover_sign_in), vm::reauth, focusRequester = focus)
+            }
+            is Recovery.IdentityChanged -> {
+                Text(stringResource(R.string.recover_identity), color = Pms.Error, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.recover_identity_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                PmsButton(stringResource(R.string.retry), vm::retryBoot, focusRequester = focus, primary = false)
+            }
+            Recovery.Unsupported -> {
+                Text(stringResource(R.string.recover_unsupported), color = Pms.Error, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.recover_unsupported_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                PmsButton(stringResource(R.string.retry), vm::retryBoot, focusRequester = focus, primary = false)
+            }
+        }
+        if (others.isNotEmpty()) {
+            Text(stringResource(R.string.recover_switch), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+            others.forEach { o -> PmsButton(o.label, { vm.requestSwitch(o.instanceId) }, primary = false) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PmsButton(stringResource(R.string.servers_add), vm::addServer, primary = false)
+            PmsButton(stringResource(R.string.servers_remove), { vm.removeServer(st.entry.instanceId) }, primary = false)
+        }
     }
 }
-
-@Suppress("unused")
-private val keepLocale = LocalConfiguration

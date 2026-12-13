@@ -35,8 +35,8 @@ class ApiTest {
     }
 
     @Test fun `bearer token goes on api calls only`() = runBlocking {
-        server.enqueue(json(200, """{"data":[],"meta":{"page":1,"per_page":50,"total":0}}"""))
-        api.profiles()
+        server.enqueue(json(200, """{"account":{"id":1}}"""))
+        api.me()
         assertEquals("Bearer secret-token", server.takeRequest().headers["Authorization"])
     }
 

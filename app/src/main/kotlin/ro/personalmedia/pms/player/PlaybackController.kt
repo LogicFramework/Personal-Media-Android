@@ -604,10 +604,17 @@ class PlaybackController(
         if (!touched) return
         lastReportAt = now
         val pos = sourcePosition()
-        scope.launch { runCatching { api.progress(url, pos, state) } }
+        scope.launch {
+            try { api.progress(url, pos, state) }
+            catch (e: ApiException) {
+                // Confirmed access loss (the server says this title is no longer shared with this account): stop at once.
+                if (e.code == ACCESS_REVOKED) { runCatching { player.stop() }; touched = false; fail(e) }
+            } catch (_: Exception) { }
+        }
     }
 
     companion object {
+        const val ACCESS_REVOKED = "access_revoked"
         const val START_TIMEOUT = "start_timeout"
         const val CAST_FAILED = "cast_failed"
         /** How long a start may take before the first frame: a direct file, and a file the server converts first. */

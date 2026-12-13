@@ -3,20 +3,24 @@ package ro.personalmedia.pms.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-@Serializable data class ServerInfo(val product: String = "", val api: Int = 0)
+/** `GET /api/v1/server`. [mobile] is the contract-revision-2 capability marker (PROVISIONAL name, see docs/CLIENT-CONTRACT-V2.md). */
+@Serializable
+data class ServerInfo(
+    val product: String = "",
+    val api: Int = 0,
+    val name: String? = null,
+    @SerialName("mobile_contract") val mobile: MobileMarker? = null,
+)
 
-@Serializable data class Account(val id: Long = 0, val username: String = "", val role: String = "member")
+@Serializable data class Account(val id: Long = 0, val username: String = "", val role: String = "member", val email: String? = null)
 
 @Serializable data class Device(val id: Long = 0, val name: String = "", val platform: String = "", val scope: String = "full")
 
-@Serializable data class DeviceSignIn(val token: String, val device: Device, val account: Account)
-
+/** The one personal identity of an account on one server: no profile list, no selection, no PIN. */
 @Serializable
-data class Profile(
-    val id: Long,
-    val name: String,
+data class Identity(
+    @SerialName("display_name") val displayName: String = "",
     val avatar: String = "fox",
-    @SerialName("has_pin") val hasPin: Boolean = false,
     val locale: String = "en",
     @SerialName("preferred_audio_lang") val preferredAudioLang: String? = null,
     @SerialName("preferred_subtitle_lang") val preferredSubtitleLang: String? = null,
@@ -25,7 +29,17 @@ data class Profile(
     @SerialName("autoplay_next") val autoplayNext: Boolean = true,
 )
 
-@Serializable data class Me(val account: Account? = null, val profile: Profile? = null, val device: Device? = null)
+/** Playback limits that apply to this account on this server (PROVISIONAL shape). */
+@Serializable
+data class Permissions(
+    @SerialName("max_streams") val maxStreams: Int? = null,
+    @SerialName("max_height") val maxHeight: Int? = null,
+    @SerialName("allow_transcode") val allowTranscode: Boolean = true,
+    @SerialName("allow_download") val allowDownload: Boolean = false,
+    @SerialName("all_libraries") val allLibraries: Boolean = true,
+)
+
+@Serializable data class Me(val account: Account? = null, val identity: Identity? = null, val device: Device? = null, val permissions: Permissions? = null)
 
 @Serializable data class Meta(val page: Int = 1, @SerialName("per_page") val perPage: Int = 50, val total: Int = 0)
 

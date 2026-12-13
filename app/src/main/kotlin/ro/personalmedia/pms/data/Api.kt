@@ -68,6 +68,14 @@ private suspend fun Call.await(): Response = suspendCancellableCoroutine { cont 
     cont.invokeOnCancellation { cancel() }
 }
 
+/** Renews the credential from inside OkHttp's (blocking) call chain; implemented over [TokenManager]. */
+interface BlockingRenewer {
+    /** Called before an authenticated call: renews first when the access token is about to expire. */
+    fun ensureFresh()
+    /** Called after a 401 for the token [sent]; true when a newer token exists and the call may be repeated once. */
+    fun renewAfter401(sent: String?): Boolean
+}
+
 /**
  * Talks to one server. The device token goes only to `/api/` paths on the server's own host and port;
  * pictures and streams carry their credential in the address, so nothing else ever sees the token.
@@ -77,6 +85,7 @@ class Api(
     private val tokenProvider: () -> String?,
     anchors: List<X509Certificate> = emptyList(),
     private val language: () -> String = { "en" },
+    private val renewer: BlockingRenewer? = null,
 ) {
     val client: OkHttpClient
 
@@ -92,8 +101,17 @@ class Api(
                 val ownApi = r.url.host == base.host && r.url.port == base.port && r.url.scheme == base.scheme &&
                     r.url.encodedPath.startsWith(base.encodedPath.trimEnd('/') + "/api/")
                 val b = r.newBuilder().header("Accept-Language", language())
-                if (ownApi) tokenProvider()?.let { b.header("Authorization", "Bearer $it") }
+                if (ownApi) {
+                    renewer?.ensureFresh()
+                    tokenProvider()?.let { b.header("Authorization", "Bearer $it") }
+                }
                 chain.proceed(b.build())
+            })
+            .authenticator(okhttp3.Authenticator { _, resp ->
+                val sent = resp.request.header("Authorization")?.removePrefix("Bearer ")
+                // Once per call, and only for a request that carried this server's credential.
+                if (renewer == null || sent == null || resp.priorResponse != null || !renewer.renewAfter401(sent)) null
+                else tokenProvider()?.let { resp.request.newBuilder().header("Authorization", "Bearer $it").build() }
             })
             .build()
     }
@@ -163,29 +181,20 @@ class Api(
 
     // ---- Server and devices (anonymous) ----
 
-    suspend fun serverInfo(): ServerInfo = get("/api/v1/server")
-
-    suspend fun signIn(username: String, password: String, deviceName: String, platform: String): DeviceSignIn =
-        send("POST", "/api/v1/devices", buildJsonObject {
-            put("username", username); put("password", password); put("name", deviceName); put("platform", platform)
-        })
+    suspend fun serverInfo(): ServerInfo = get(ContractV2.Paths.SERVER)
 
     suspend fun pairStart(deviceName: String, platform: String = "google_tv"): PairStart =
         send("POST", "/api/v1/devices/pair", buildJsonObject { put("name", deviceName); put("platform", platform) })
 
     /** Null while the person has not decided; throws `access_denied`, `expired`, `too_many_attempts`. */
-    suspend fun pairPoll(deviceCode: String): DeviceSignIn? {
+    suspend fun pairPoll(deviceCode: String): SessionGrant? {
         val (code, text) = raw("POST", "/api/v1/devices/pair/token", buildJsonObject { put("device_code", deviceCode) })
-        return if (code == 200) decode<DeviceSignIn>(text) else null
+        return if (code == 200) decode<SessionGrant>(text) else null
     }
 
-    // ---- Account and profiles ----
+    // ---- Account (one identity per account per server; no profile calls exist) ----
 
-    suspend fun me(): Me = get("/api/v1/me")
-    suspend fun logout() { raw("POST", "/api/v1/auth/logout") }
-    suspend fun profiles(): List<Profile> = get<Page<Profile>>("/api/v1/profiles").data
-    suspend fun selectProfile(id: Long, pin: String?): Profile =
-        send("POST", "/api/v1/profiles/$id/select", if (pin == null) buildJsonObject { } else buildJsonObject { put("pin", pin) })
+    suspend fun me(): Me = get(ContractV2.Paths.ME)
 
     // ---- Catalog ----
 

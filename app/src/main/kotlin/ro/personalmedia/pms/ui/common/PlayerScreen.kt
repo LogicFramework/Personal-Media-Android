@@ -115,6 +115,7 @@ fun playerErrorText(e: PlayerError): String = when (e.code) {
     "transcode_limit_reached" -> stringResource(R.string.perr_transcode_limit_reached)
     "stream_failed" -> stringResource(R.string.perr_stream_failed)
     "stream_refused" -> stringResource(R.string.perr_stream_refused)
+    PlaybackController.ACCESS_REVOKED -> stringResource(R.string.perr_access_revoked)
     PlaybackController.START_TIMEOUT -> stringResource(R.string.perr_start_timeout, e.detail.toIntOrNull() ?: 45)
     PlaybackController.CAST_FAILED -> stringResource(R.string.perr_cast_failed, if (e.detail.isBlank()) "" else " (${e.detail})")
     "decode_failed" -> stringResource(R.string.perr_decode_failed, e.detail)
@@ -137,7 +138,7 @@ fun PlayerScreen(vm: AppViewModel, route: Route.Player, tv: Boolean) {
     val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val profile by vm.profile.collectAsState()
+    val profile by vm.identity.collectAsState()
     val api = vm.api ?: run { vm.back(); return }
 
     val controller = remember(route) {
