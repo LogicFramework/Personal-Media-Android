@@ -600,7 +600,7 @@ class PlaybackController(
     private fun report(state: String, force: Boolean = false) {
         val url = streamUrl ?: return
         val now = System.currentTimeMillis()
-        if (!force && now - lastReportAt < 10_000) return
+        if (!ProgressPolicy.due(now, lastReportAt, force)) return
         if (!touched) return
         lastReportAt = now
         val pos = sourcePosition()

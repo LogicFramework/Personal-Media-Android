@@ -31,7 +31,6 @@ import ro.personalmedia.pms.data.Capabilities
 import ro.personalmedia.pms.data.Card
 import ro.personalmedia.pms.data.Codes
 import ro.personalmedia.pms.data.ContractV2
-import ro.personalmedia.pms.data.DeviceRow
 import ro.personalmedia.pms.data.Home
 import ro.personalmedia.pms.data.HttpAuthGateway
 import ro.personalmedia.pms.data.Identity
@@ -44,6 +43,7 @@ import ro.personalmedia.pms.data.ServerEntry
 import ro.personalmedia.pms.data.ServerInfo
 import ro.personalmedia.pms.data.SessionGrant
 import ro.personalmedia.pms.data.SessionHealth
+import ro.personalmedia.pms.data.SessionRow
 import ro.personalmedia.pms.data.SignInEvent
 import ro.personalmedia.pms.data.SignInFlow
 import ro.personalmedia.pms.data.Store
@@ -64,7 +64,7 @@ sealed interface Recovery {
     data class SignedOut(val code: String) : Recovery
     /** The address answers with a different instance id than the one this entry was created for. */
     data class IdentityChanged(val foundInstanceId: String) : Recovery
-    /** The server does not publish contract revision 2: members cannot sign in, and no password fallback exists. */
+    /** The server does not offer contract revision 2 ("this server is too old"): members cannot sign in, and no password fallback exists. */
     data object Unsupported : Recovery
 }
 
@@ -83,7 +83,8 @@ data class FoundServer(
     val base: HttpUrl,
     val name: String,
     val instanceId: String,
-    val loginMethods: List<String>,
+    /** What the server said about itself when it was checked: login methods, captcha, capabilities. */
+    val info: ServerInfo?,
     val anchors: Set<String>,
     val kind: Kind,
     val existing: ServerEntry? = null,
@@ -113,7 +114,7 @@ data class PairUi(
     val starting: Boolean = true,
 )
 
-data class DevicesUi(val rows: Loadable<List<DeviceRow>> = Loadable.Loading, val busy: Boolean = false, val error: ApiException? = null)
+data class DevicesUi(val rows: Loadable<List<SessionRow>> = Loadable.Loading, val busy: Boolean = false, val error: ApiException? = null)
 
 /** A removal or sign-out of a server that is still waiting to reach that server. */
 data class PendingNote(val label: String)
@@ -205,6 +206,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _permissions = MutableStateFlow<Permissions?>(null)
     val permissions: StateFlow<Permissions?> = _permissions.asStateFlow()
+
+    /** What the open server said about itself the last time it was reached. Decides what the screens offer. */
+    private val _serverInfo = MutableStateFlow<ServerInfo?>(null)
+    val serverInfo: StateFlow<ServerInfo?> = _serverInfo.asStateFlow()
 
     private val _home = MutableStateFlow<Loadable<Home>>(Loadable.Loading)
     val home: StateFlow<Loadable<Home>> = _home.asStateFlow()
@@ -313,22 +318,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun resume(s: ActiveSession) {
         try {
             val info = s.api.serverInfo()
-            val marker = info.mobile
-            if (marker == null || marker.revision < ContractV2.REVISION) { problem(s, Recovery.Unsupported); return }
-            if (marker.instanceId != s.entry.instanceId) { problem(s, Recovery.IdentityChanged(marker.instanceId)); return }
+            if (!info.supported) { problem(s, Recovery.Unsupported); return }
+            // The instance id only detects change; it is never what makes this server trusted (the certificate of the chosen origin is).
+            if (info.instanceId != s.entry.instanceId) { problem(s, Recovery.IdentityChanged(info.instanceId)); return }
             val me = s.api.me()
+            // Best effort: a server that cannot say still shows its catalog, and a refusal here is raised by the next real call.
+            val perms = if (info.can(ContractV2.Capability.EFFECTIVE_PERMISSIONS)) runCatching { s.api.permissions() }.getOrNull() else null
             if (!live(s)) return
             me.account?.let { a ->
                 registry.upsert(
                     s.entry.copy(
                         accountId = a.id, accountEmail = a.email ?: s.entry.accountEmail, displayName = me.identity?.displayName ?: s.entry.displayName,
-                        avatar = me.identity?.avatar ?: s.entry.avatar, role = a.role, serverName = info.name ?: s.entry.serverName,
+                        avatar = me.identity?.avatar ?: s.entry.avatar, role = a.role, serverName = info.serverName.ifBlank { s.entry.serverName },
                     ),
                 )
                 refreshRegistryState()
             }
             _identity.value = me.identity
-            _permissions.value = me.permissions
+            _permissions.value = perms
+            _serverInfo.value = info
             enterMain()
         } catch (e: ApiException) {
             if (!live(s)) return
@@ -359,7 +367,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Checks the typed address (or the address in a pasted invitation) with `GET /api/v1/server`. Nothing is stored yet. */
     fun connect(input: String, invitation: String? = null) {
         if (_form.value.busy) return
-        val parsed = invitation?.takeIf { it.isNotBlank() }?.let { InvitationLink.parse(it) ?: run { _form.value = ServerForm(error = ApiException(0, ContractV2.Errors.INVITATION_INVALID, "")); return } }
+        val parsed = invitation?.takeIf { it.isNotBlank() }?.let { InvitationLink.parse(it) ?: run { _form.value = ServerForm(error = ApiException(0, ContractV2.Errors.INVITATION_UNREADABLE, "")); return } }
         val typed = input.trim().ifEmpty { parsed?.base?.toString().orEmpty() }
         _form.value = ServerForm(busy = true)
         viewModelScope.launch {
@@ -398,9 +406,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun classify(base: HttpUrl, info: ServerInfo, anchors: Set<String>, invitation: String?): ServerForm {
-        val m = info.mobile
-        if (m == null || m.revision < ContractV2.REVISION || m.instanceId.isBlank()) return ServerForm(unsupported = base.toString())
-        val byId = registry.entry(m.instanceId)
+        // No contract_revision >= 2 (or no instance id): too old. Never a fallback to username and password for members.
+        if (!info.supported) return ServerForm(unsupported = base.toString())
+        val byId = registry.entry(info.instanceId)
         val byAddress = registry.entries().firstOrNull { Api.normalize(it.baseUrl) == base }
         val kind = when {
             byId != null && Api.normalize(byId.baseUrl) == base -> FoundServer.Kind.AlreadyAdded
@@ -408,7 +416,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             byAddress != null -> FoundServer.Kind.IdentityChanged
             else -> FoundServer.Kind.New
         }
-        return ServerForm(found = FoundServer(base, info.name?.takeIf { it.isNotBlank() } ?: base.host, m.instanceId, m.loginMethods, anchors, kind, byId ?: byAddress, invitation))
+        return ServerForm(found = FoundServer(base, info.serverName.ifBlank { base.host }, info.instanceId, info, anchors, kind, byId ?: byAddress, invitation))
     }
 
     /** The person looked at the fingerprint and accepted this authority for this one server only. */
@@ -440,7 +448,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Signing in ----
 
-    private fun foundOf(e: ServerEntry) = FoundServer(Api.normalize(e.baseUrl)!!, e.serverName, e.instanceId, emptyList(), e.anchors, FoundServer.Kind.AlreadyAdded, e)
+    private fun foundOf(e: ServerEntry) = FoundServer(Api.normalize(e.baseUrl)!!, e.serverName, e.instanceId, null, e.anchors, FoundServer.Kind.AlreadyAdded, e)
 
     private fun beginAuth(entry: ServerEntry, found: FoundServer? = null) {
         pairJob?.cancel()
@@ -452,7 +460,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (isTv) { startPairing(anon, entry); return }
         val flow = SignInFlow(
             scope = viewModelScope, gateway = HttpAuthGateway(anon), deviceName = deviceName, platform = platform,
-            invitationToken = f.invitationToken,
+            invitationToken = f.invitationToken, expectedInstanceId = entry.instanceId,
             onGranted = { g -> accept(entry, g) },
         )
         _flow.value = flow
@@ -617,12 +625,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * `POST /api/v1/auth/logout` ends the credential it is sent with. An access token lives one hour, so a stale one is first exchanged
+     * for a fresh pair through the rotating refresh token; the pair that is current afterwards is what gets queued if the server is still
+     * unreachable (the old refresh token is dead the moment a renewal succeeds).
+     */
     private suspend fun deliverRevocation(e: ServerEntry, s: Secrets) {
+        val base = Api.normalize(e.baseUrl)!!
+        var cur = s
         val settled = try {
-            val a = Api(Api.normalize(e.baseUrl)!!, { s.access }, anchorsOf(e), ::language)
-            HttpAuthGateway(a).logout(s.refresh); true
+            if (cur.refresh != null && (cur.accessExpiresAtMs ?: 0L) - 60_000L <= System.currentTimeMillis()) {
+                val r = HttpAuthGateway(Api(base, { null }, anchorsOf(e), ::language)).refresh(cur.refresh!!)
+                cur = cur.copy(access = r.accessToken, accessExpiresAtMs = System.currentTimeMillis() + r.expiresIn * 1000L, refresh = r.refreshToken)
+            }
+            HttpAuthGateway(Api(base, { cur.access }, anchorsOf(e), ::language)).logout(); true
         } catch (ex: ApiException) { ex.status in 400..499 }  // refused as already invalid: nothing is left to revoke
-        if (settled) registry.clearPending(e.instanceId) else registry.queueRevocation(e, s)
+        if (settled) registry.clearPending(e.instanceId) else registry.queueRevocation(e, cur)
         _pendingRevocations.value = registry.pending().map { PendingNote(it.label) }
     }
 
@@ -635,7 +653,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val s = registry.revealPending(p) ?: run { registry.clearPending(p.instanceId); continue }
                 val base = Api.normalize(p.baseUrl) ?: continue
                 val a = Api(base, { s.access }, p.anchors.mapNotNull { runCatching { Tls.decode(it) }.getOrNull() }, ::language)
-                try { HttpAuthGateway(a).logout(s.refresh); registry.clearPending(p.instanceId) }
+                try { HttpAuthGateway(a).logout(); registry.clearPending(p.instanceId) }
                 catch (ex: ApiException) { if (ex.status in 400..499) registry.clearPending(p.instanceId) }
             }
             _pendingRevocations.value = registry.pending().map { PendingNote(it.label) }
@@ -665,19 +683,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun trustedCount(id: String): Int = registry.entry(id)?.anchors?.size ?: 0
 
-    /** Where a person manages sessions in a browser, on the open server only. PROVISIONAL path. */
-    fun webSettingsUrl(): String? = session?.api?.base?.newBuilder()?.addPathSegment("account")?.addPathSegment("devices")?.build()?.toString()
+    /** Where a person manages devices in a browser, on the open server only: the web page `/account` (docs/API.md, devices). */
+    fun webSettingsUrl(): String? = session?.api?.base?.newBuilder()?.addPathSegment("account")?.build()?.toString()
 
     fun loadDevices() {
         val s = session ?: return
         _devices.value = DevicesUi()
         s.scope.launch {
-            val r = guard(s) { s.gateway.devices() }
+            val r = guard(s) { s.gateway.sessions() }
             if (live(s)) _devices.value = r.fold({ DevicesUi(Loadable.Ready(it)) }, { DevicesUi(Loadable.Failed(it as? ApiException ?: ApiException(0, Codes.NETWORK, ""))) })
         }
     }
 
-    fun revokeDevice(id: Long) = mutateDevices { it.gateway.revokeDevice(id) }
+    fun revokeDevice(id: String) = mutateDevices { it.gateway.revokeSession(id) }
     fun revokeOtherDevices() = mutateDevices { it.gateway.revokeOthers() }
 
     private fun mutateDevices(block: suspend (ActiveSession) -> Unit) {
@@ -701,6 +719,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _tab.value = Tab.Home
         _identity.value = null
         _permissions.value = null
+        _serverInfo.value = null
         _devices.value = DevicesUi()
         _switchPrompt.value = null
         lastFocus.clear()

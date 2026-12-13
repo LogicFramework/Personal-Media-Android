@@ -1,0 +1,18 @@
+{
+  "name": "sessions-revoke-others",
+  "group": "sessions",
+  "schema": "revoked-count.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/sessions/revoke-others",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "revoked": 1
+    }
+  }
+}

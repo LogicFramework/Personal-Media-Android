@@ -1,0 +1,30 @@
+{
+  "name": "code-start",
+  "group": "sequence-success",
+  "schema": "code-challenge.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/start",
+    "body": {
+      "email": "member@example.test",
+      "purpose": "invitation",
+      "invitation_token": "EXAMPLE_INVITATION_TOKEN",
+      "client": {
+        "kind": "app",
+        "name": "Pixel 8",
+        "platform": "android"
+      }
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "method": "email_code",
+      "code_length": 6,
+      "expires_in": 900,
+      "resend_after": 60,
+      "attempts_left": 5
+    }
+  }
+}

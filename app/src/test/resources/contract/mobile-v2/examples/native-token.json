@@ -1,0 +1,50 @@
+{
+  "name": "native-token",
+  "group": "native",
+  "schema": "native-token.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/native/token",
+    "body": {
+      "device_code": "EXAMPLE_DEVICE_CODE",
+      "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "state": "EXAMPLE_STATE_0123456789",
+      "credentials": {
+        "account": {
+          "id": 2,
+          "email": "member@example.test",
+          "username": "member@example.test",
+          "role": "member",
+          "membership": {
+            "state": "active",
+            "access_expires_at": null
+          }
+        },
+        "identity": {
+          "display_name": "Alex",
+          "avatar": "fox",
+          "locale": "en",
+          "preferred_audio_lang": null,
+          "preferred_subtitle_lang": null,
+          "subtitle_mode": "off",
+          "view_mode": "grid",
+          "autoplay_next": true
+        },
+        "device": {
+          "id": 3,
+          "name": "Pixel 8",
+          "platform": "android",
+          "scope": "full"
+        },
+        "access_token": "pms_at_EXAMPLE_ACCESS_TOKEN",
+        "access_expires_in": 3600,
+        "refresh_token": "pms_rt_EXAMPLE_REFRESH_TOKEN"
+      }
+    }
+  }
+}

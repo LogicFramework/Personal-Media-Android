@@ -1,0 +1,23 @@
+{
+  "name": "code-start-captcha-failed",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/start",
+    "body": {
+      "email": "member@example.test",
+      "purpose": "login",
+      "captcha_token": "bad"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "type": "about:blank",
+      "title": "CAPTCHA failed",
+      "status": 403,
+      "code": "captcha_failed"
+    }
+  }
+}

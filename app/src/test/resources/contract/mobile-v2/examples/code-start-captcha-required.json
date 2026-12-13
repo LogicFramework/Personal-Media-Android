@@ -1,0 +1,23 @@
+{
+  "name": "code-start-captcha-required",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/start",
+    "body": {
+      "email": "member@example.test",
+      "purpose": "login"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "type": "about:blank",
+      "title": "CAPTCHA required",
+      "status": 400,
+      "code": "captcha_required",
+      "detail": "Use native authorization: POST /api/v1/auth/native/start"
+    }
+  }
+}

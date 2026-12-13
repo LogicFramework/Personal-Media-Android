@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "invitation-preview.json",
+  "type": "object",
+  "required": ["invitation"],
+  "properties": {
+    "invitation": {
+      "type": "object",
+      "required": ["kind", "server_name", "expires_at", "grants_summary"],
+      "properties": {
+        "kind": { "enum": ["email", "link"] },
+        "server_name": { "type": "string" },
+        "email_hint": { "type": "string" },
+        "expires_at": { "type": ["string", "null"] },
+        "grants_summary": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

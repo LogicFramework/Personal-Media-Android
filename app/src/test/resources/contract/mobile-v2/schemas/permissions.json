@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "permissions.json",
+  "type": "object",
+  "required": ["access", "limits", "membership"],
+  "properties": {
+    "access": {
+      "type": "object",
+      "required": ["all", "libraries", "titles", "collections", "sources"],
+      "properties": {
+        "all": { "type": "boolean" },
+        "libraries": { "type": "array", "items": { "type": "integer" } },
+        "titles": { "type": "array", "items": { "type": "integer" } },
+        "collections": { "type": "array", "items": { "type": "integer" } },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["grant_id", "label", "scope", "scope_id", "expires_at"],
+            "properties": {
+              "grant_id": { "type": "integer" },
+              "label": { "type": "string" },
+              "scope": { "enum": ["all", "library", "movie", "series", "collection"] },
+              "scope_id": { "type": ["integer", "null"] },
+              "expires_at": { "type": ["string", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "required": ["max_streams", "max_devices", "max_height", "transcoding", "download"],
+      "properties": {
+        "max_streams": { "type": ["integer", "null"] },
+        "max_devices": { "type": ["integer", "null"] },
+        "max_height": { "type": ["integer", "null"] },
+        "transcoding": { "type": "boolean" },
+        "download": { "type": "boolean" }
+      }
+    },
+    "membership": {
+      "type": "object",
+      "required": ["state", "access_expires_at"],
+      "properties": { "state": { "enum": ["active", "suspended", "expired"] }, "access_expires_at": { "type": ["string", "null"] } }
+    }
+  }
+}

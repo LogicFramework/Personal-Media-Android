@@ -1,0 +1,20 @@
+{
+  "name": "refresh",
+  "group": "sequence-success",
+  "schema": "refresh-result.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "body": {
+      "refresh_token": "pms_rt_EXAMPLE_REFRESH_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "access_token": "pms_at_EXAMPLE_ACCESS_TOKEN_2",
+      "access_expires_in": 3600,
+      "refresh_token": "pms_rt_EXAMPLE_REFRESH_TOKEN_2"
+    }
+  }
+}

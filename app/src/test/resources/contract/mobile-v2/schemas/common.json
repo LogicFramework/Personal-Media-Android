@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "common.json",
+  "$defs": {
+    "time": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$" },
+    "account": {
+      "type": "object",
+      "required": ["id", "email", "username", "role", "membership"],
+      "properties": {
+        "id": { "type": "integer" },
+        "email": { "type": ["string", "null"] },
+        "username": { "type": "string" },
+        "role": { "enum": ["admin", "member"] },
+        "membership": {
+          "type": "object",
+          "required": ["state", "access_expires_at"],
+          "properties": {
+            "state": { "enum": ["active", "suspended", "expired"] },
+            "access_expires_at": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "required": ["display_name", "avatar", "locale", "preferred_audio_lang", "preferred_subtitle_lang", "subtitle_mode", "view_mode", "autoplay_next"],
+      "properties": {
+        "display_name": { "type": "string" },
+        "avatar": { "type": "string" },
+        "locale": { "enum": ["en", "ro"] },
+        "preferred_audio_lang": { "type": ["string", "null"] },
+        "preferred_subtitle_lang": { "type": ["string", "null"] },
+        "subtitle_mode": { "enum": ["off", "forced", "always"] },
+        "view_mode": { "enum": ["grid", "list"] },
+        "autoplay_next": { "type": "boolean" }
+      }
+    },
+    "device": {
+      "type": "object",
+      "required": ["id", "name", "platform", "scope"],
+      "properties": {
+        "id": { "type": "integer" },
+        "name": { "type": "string" },
+        "platform": { "enum": ["android", "ios", "google_tv", "webos", "tizen"] },
+        "scope": { "enum": ["full", "view"] }
+      }
+    },
+    "credentials": {
+      "type": "object",
+      "required": ["account", "identity", "device", "access_token", "access_expires_in", "refresh_token"],
+      "properties": {
+        "account": { "$ref": "#/$defs/account" },
+        "identity": { "$ref": "#/$defs/identity" },
+        "device": { "$ref": "#/$defs/device" },
+        "access_token": { "type": "string" },
+        "access_expires_in": { "type": "integer" },
+        "refresh_token": { "type": "string" }
+      }
+    }
+  }
+}

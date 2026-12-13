@@ -1,0 +1,19 @@
+{
+  "name": "native-pending",
+  "group": "native",
+  "schema": "native-pending.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/native/token",
+    "body": {
+      "device_code": "EXAMPLE_DEVICE_CODE",
+      "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "status": "authorization_pending"
+    }
+  }
+}

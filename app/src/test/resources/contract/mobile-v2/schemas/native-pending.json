@@ -1,0 +1,1 @@
+{ "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "native-pending.json", "type": "object", "required": ["status"], "properties": { "status": { "const": "authorization_pending" } } }

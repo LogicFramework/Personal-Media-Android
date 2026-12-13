@@ -3,16 +3,9 @@ package ro.personalmedia.pms.data
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** `GET /api/v1/server`. [mobile] is the contract-revision-2 capability marker (PROVISIONAL name, see docs/CLIENT-CONTRACT-V2.md). */
-@Serializable
-data class ServerInfo(
-    val product: String = "",
-    val api: Int = 0,
-    val name: String? = null,
-    @SerialName("mobile_contract") val mobile: MobileMarker? = null,
-)
+@Serializable data class Membership(val state: String = "active", @SerialName("access_expires_at") val accessExpiresAt: String? = null)
 
-@Serializable data class Account(val id: Long = 0, val username: String = "", val role: String = "member", val email: String? = null)
+@Serializable data class Account(val id: Long = 0, val username: String = "", val role: String = "member", val email: String? = null, val membership: Membership = Membership())
 
 @Serializable data class Device(val id: Long = 0, val name: String = "", val platform: String = "", val scope: String = "full")
 
@@ -29,17 +22,8 @@ data class Identity(
     @SerialName("autoplay_next") val autoplayNext: Boolean = true,
 )
 
-/** Playback limits that apply to this account on this server (PROVISIONAL shape). */
-@Serializable
-data class Permissions(
-    @SerialName("max_streams") val maxStreams: Int? = null,
-    @SerialName("max_height") val maxHeight: Int? = null,
-    @SerialName("allow_transcode") val allowTranscode: Boolean = true,
-    @SerialName("allow_download") val allowDownload: Boolean = false,
-    @SerialName("all_libraries") val allLibraries: Boolean = true,
-)
-
-@Serializable data class Me(val account: Account? = null, val identity: Identity? = null, val device: Device? = null, val permissions: Permissions? = null)
+/** `GET /api/v1/me`. An app gets `device`, a browser `csrf_token`; neither is stored here. The permissions are a separate call. */
+@Serializable data class Me(val account: Account? = null, val identity: Identity? = null, val device: Device? = null)
 
 @Serializable data class Meta(val page: Int = 1, @SerialName("per_page") val perPage: Int = 50, val total: Int = 0)
 
@@ -200,6 +184,9 @@ data class Child(
     @SerialName("media_file_id") val mediaFileId: Long? = null,
 )
 
+/** The server lists the episodes of a season first to last; the app shows the newest first (episode 1 at the bottom). */
+fun List<Child>.newestFirst(): List<Child> = sortedWith(compareByDescending<Child> { it.episodeNumber ?: Int.MIN_VALUE }.thenByDescending { it.id })
+
 @Serializable
 data class TitleRef(
     val id: Long = 0,
@@ -241,8 +228,20 @@ data class SearchResults(
     val people: List<Person> = emptyList(),
 )
 
+/** `application/problem+json`. `attempts_left` comes with `invalid_code`, `supported` with `unsupported_contract`. */
 @Serializable
-data class Problem(val title: String = "", val status: Int = 0, val code: String = "", val detail: String = "")
+data class Problem(
+    val type: String = "",
+    val title: String = "",
+    val status: Int = 0,
+    val code: String = "",
+    val detail: String = "",
+    @SerialName("attempts_left") val attemptsLeft: Int? = null,
+    val supported: List<Int> = emptyList(),
+    /** The limit a refusal names (`stream_limit_reached`). */
+    val limit: Int? = null,
+    val errors: kotlinx.serialization.json.JsonElement? = null,
+)
 
 // ---- Playback ----
 

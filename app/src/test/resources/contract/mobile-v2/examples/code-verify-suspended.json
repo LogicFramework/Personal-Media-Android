@@ -1,0 +1,22 @@
+{
+  "name": "code-verify-suspended",
+  "group": "permission-denied",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/verify",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "code": "004217"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "type": "about:blank",
+      "title": "The account is suspended",
+      "status": 403,
+      "code": "account_suspended"
+    }
+  }
+}

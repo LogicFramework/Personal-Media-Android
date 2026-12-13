@@ -1,0 +1,25 @@
+{
+  "name": "unsupported-contract",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/server",
+    "headers": {
+      "X-PMS-Contract": "9"
+    }
+  },
+  "response": {
+    "status": 426,
+    "body": {
+      "type": "about:blank",
+      "title": "Contract revision not supported",
+      "status": 426,
+      "code": "unsupported_contract",
+      "supported": [
+        1,
+        2
+      ]
+    }
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "permissions-empty",
+  "group": "permissions",
+  "schema": "permissions.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/me/permissions",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "access": {
+        "all": false,
+        "libraries": [],
+        "titles": [],
+        "collections": [],
+        "sources": []
+      },
+      "limits": {
+        "max_streams": null,
+        "max_devices": null,
+        "max_height": null,
+        "transcoding": false,
+        "download": false
+      },
+      "membership": {
+        "state": "active",
+        "access_expires_at": null
+      }
+    }
+  }
+}

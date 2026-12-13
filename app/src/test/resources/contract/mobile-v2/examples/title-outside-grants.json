@@ -1,0 +1,21 @@
+{
+  "name": "title-outside-grants",
+  "group": "permission-denied",
+  "schema": "problem.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/titles/99",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "type": "about:blank",
+      "title": "Not found",
+      "status": 404,
+      "code": "not_found"
+    }
+  }
+}

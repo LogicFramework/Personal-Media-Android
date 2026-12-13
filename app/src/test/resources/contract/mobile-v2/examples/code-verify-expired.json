@@ -1,0 +1,22 @@
+{
+  "name": "code-verify-expired",
+  "group": "expiry",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/verify",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "code": "004217"
+    }
+  },
+  "response": {
+    "status": 410,
+    "body": {
+      "type": "about:blank",
+      "title": "The code has expired",
+      "status": 410,
+      "code": "transaction_expired"
+    }
+  }
+}

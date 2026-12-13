@@ -1,0 +1,26 @@
+{
+  "name": "native-start",
+  "group": "native",
+  "schema": "native-start.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/native/start",
+    "body": {
+      "name": "Pixel 8",
+      "platform": "android",
+      "state": "EXAMPLE_STATE_0123456789",
+      "code_challenge": "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      "code_challenge_method": "S256"
+    }
+  },
+  "response": {
+    "status": 201,
+    "body": {
+      "device_code": "EXAMPLE_DEVICE_CODE",
+      "authorization_url": "https://pms.example.test/app-signin?code=EXAMPLE_USER_CODE",
+      "expires_in": 600,
+      "interval": 5,
+      "state": "EXAMPLE_STATE_0123456789"
+    }
+  }
+}

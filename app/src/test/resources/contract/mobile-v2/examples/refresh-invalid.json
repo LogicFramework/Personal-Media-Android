@@ -1,0 +1,21 @@
+{
+  "name": "refresh-invalid",
+  "group": "revocation",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "body": {
+      "refresh_token": "pms_rt_UNKNOWN"
+    }
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "about:blank",
+      "title": "The refresh token is not valid",
+      "status": 401,
+      "code": "invalid_refresh_token"
+    }
+  }
+}

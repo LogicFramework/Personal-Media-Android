@@ -49,6 +49,8 @@ class ApiException(
     message: String,
     val retryAfterSec: Int? = null,
     cause: Throwable? = null,
+    /** From `invalid_code`: guesses left on this code. */
+    val attemptsLeft: Int? = null,
 ) : Exception(message, cause) {
     val isAuth get() = status == 401 || code == Codes.UNAUTHENTICATED
 }
@@ -102,6 +104,8 @@ class Api(
                     r.url.encodedPath.startsWith(base.encodedPath.trimEnd('/') + "/api/")
                 val b = r.newBuilder().header("Accept-Language", language())
                 if (ownApi) {
+                    // Asks for revision 2 behavior (the server answers 426 unsupported_contract if it cannot serve it).
+                    b.header(ContractV2.HEADER, ContractV2.REVISION.toString())
                     renewer?.ensureFresh()
                     tokenProvider()?.let { b.header("Authorization", "Bearer $it") }
                 }
@@ -117,6 +121,17 @@ class Api(
     }
 
     val host: String get() = base.host
+
+    /**
+     * An address the server handed out for the person's browser (`authorization_url`, the pairing page). A server behind `localhost`
+     * or an emulator alias names itself that way; the address this device reached it by is used instead. Other schemes are refused.
+     */
+    fun reachable(url: String): HttpUrl? {
+        val u = url.toHttpUrlOrNull() ?: return null
+        if (u.scheme != "https" && u.scheme != "http") return null
+        val local = u.host in setOf("localhost", "127.0.0.1", "::1", "10.0.2.2", "0.0.0.0")
+        return if (local && u.host != base.host) u.newBuilder().scheme(base.scheme).host(base.host).port(base.port).build() else u
+    }
 
     /** Turns a server-relative address (`/artwork/…`, `/stream/…`) into an absolute one on this server only. */
     fun resolve(path: String?): String? {
@@ -147,7 +162,7 @@ class Api(
         // A server error page (HTML) is not shown or stored whole: it can echo the request. Only its <title> is kept, to name the cause.
         val pageTitle = if (p == null) Regex("<title>([^<]{1,160})</title>", RegexOption.IGNORE_CASE).find(text)?.groupValues?.get(1)?.trim() else null
         if (pageTitle != null) runCatching { android.util.Log.w("PmsApi", "HTTP ${r.code} from ${r.request.url.encodedPath}: $pageTitle") }
-        return ApiException(r.code, code, p?.detail?.takeIf { it.isNotEmpty() } ?: p?.title ?: pageTitle ?: "HTTP ${r.code}", retry)
+        return ApiException(r.code, code, p?.detail?.takeIf { it.isNotEmpty() } ?: p?.title ?: pageTitle ?: "HTTP ${r.code}", retry, attemptsLeft = p?.attemptsLeft)
     }
 
     /** Raw call: returns status and body so callers such as pairing can read 202. */
@@ -195,6 +210,8 @@ class Api(
     // ---- Account (one identity per account per server; no profile calls exist) ----
 
     suspend fun me(): Me = get(ContractV2.Paths.ME)
+
+    suspend fun permissions(): Permissions = get(ContractV2.Paths.PERMISSIONS)
 
     // ---- Catalog ----
 

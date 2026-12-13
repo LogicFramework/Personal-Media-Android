@@ -1,0 +1,23 @@
+{
+  "name": "invitation-preview",
+  "group": "sequence-success",
+  "schema": "invitation-preview.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/invitations/EXAMPLE_INVITATION_TOKEN"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "invitation": {
+        "kind": "email",
+        "server_name": "Living room",
+        "email_hint": "m***@example.test",
+        "expires_at": "2026-12-20T10:00:00Z",
+        "grants_summary": [
+          "All libraries"
+        ]
+      }
+    }
+  }
+}

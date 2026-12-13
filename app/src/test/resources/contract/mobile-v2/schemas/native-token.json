@@ -1,0 +1,7 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "native-token.json",
+  "type": "object",
+  "required": ["state", "credentials"],
+  "properties": { "state": { "type": "string" }, "credentials": { "$ref": "common.json#/$defs/credentials" } }
+}

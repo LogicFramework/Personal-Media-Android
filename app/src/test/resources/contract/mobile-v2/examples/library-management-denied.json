@@ -1,0 +1,21 @@
+{
+  "name": "library-management-denied",
+  "group": "permission-denied",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/libraries",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "type": "about:blank",
+      "title": "Not allowed",
+      "status": 403,
+      "code": "forbidden"
+    }
+  }
+}

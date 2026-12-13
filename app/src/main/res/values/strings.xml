@@ -223,7 +223,7 @@
     <string name="server_legacy_note">This app now uses one account per server with an email code. Sign in again to continue; nothing was deleted on the server.</string>
     <string name="invite_field">Invitation link or code (optional)</string>
     <string name="invite_hint">Paste the link you were sent. Only the administrator can invite people.</string>
-    <string name="server_unsupported">%1$s is a Personal Media Server, but it does not offer the sign-in this app needs (contract revision 2). Ask the administrator to update it. Older password sign-in is not used for members.</string>
+    <string name="server_unsupported">%1$s is a Personal Media Server, but it is too old for this app (it does not offer contract revision 2). Ask the administrator to update it. Older password sign-in is not used for members.</string>
     <string name="found_title_new">Add this server?</string>
     <string name="found_title_existing">Already added</string>
     <string name="found_title_address">Same server, new address</string>
@@ -247,9 +247,9 @@
     <string name="signin_email_bad">Enter a valid email address.</string>
     <string name="signin_email_note">We send a six-digit code to this address. There are no passwords for members.</string>
     <string name="signin_send_code">Send code</string>
-    <string name="captcha_title">Confirm you are not a robot</string>
-    <string name="captcha_body">A page from your server opened in the browser. Complete the check there, then come back to this app.</string>
-    <string name="captcha_open">Open the page again</string>
+    <string name="browser_title">Approve this device in your browser</string>
+    <string name="browser_body">Your server\'s page opened in the browser. Sign in there, then approve this device and come back to this app. Nothing is copied between the browser and the app.</string>
+    <string name="browser_open">Open the page again</string>
     <string name="code_sent">A code was sent to %1$s.</string>
     <string name="code_field">Six-digit code</string>
     <string name="code_bad">The code has six digits.</string>
@@ -270,7 +270,7 @@
     <string name="recover_identity">This address is now a different server</string>
     <string name="recover_identity_body">Your session was not sent to it. Add it as a new server from the list, or check that the address is right.</string>
     <string name="recover_unsupported">This server needs an update</string>
-    <string name="recover_unsupported_body">It does not offer the account sign-in this app version needs. Nothing was changed. Ask the administrator to update it.</string>
+    <string name="recover_unsupported_body">This server is too old: it does not offer contract revision 2. Nothing was changed. Ask the administrator to update it.</string>
     <string name="recover_switch">Or open another server</string>
     <string name="servers_title">Servers</string>
     <string name="servers_hint">Every server is independent. Only the selected one is shown; nothing is combined between them.</string>
@@ -330,4 +330,29 @@
     <string name="err_transaction_expired">The sign-in took too long. Start again.</string>
     <string name="err_account_suspended">This account is suspended.</string>
     <string name="err_access_expired">Your access has expired.</string>
+
+    <string name="browser_continue">Continue in the browser</string>
+    <string name="browser_instead">Sign in using the browser instead</string>
+    <string name="browser_only_note">This server asks for a check that can only run in a browser. You will sign in there and approve this device.</string>
+    <string name="code_attempts">%1$d tries left on this code.</string>
+    <string name="signin_loading">Reading the server…</string>
+    <string name="account_devices">Devices</string>
+    <string name="account_download">Downloads</string>
+    <string name="account_shared">Shared with you</string>
+    <string name="account_shared_all">Everything on this server</string>
+    <string name="account_shared_none">Nothing yet. Ask the administrator.</string>
+    <string name="account_membership_until">Access until %1$s</string>
+    <string name="err_captcha_failed">The check was not accepted. Try again.</string>
+    <string name="err_captcha_required">This server requires a check that can only run in a browser.</string>
+    <string name="err_mail_not_configured">This server cannot send email yet. Ask the administrator.</string>
+    <string name="err_password_not_allowed">A password is only for administrators. Use the emailed code.</string>
+    <string name="err_access_denied">The sign-in was refused.</string>
+    <string name="err_expired">The approval took too long. Start again.</string>
+    <string name="err_pkce_mismatch">The browser sign-in did not match this app. Start again.</string>
+    <string name="err_state_mismatch">The answer did not belong to this sign-in. Start again.</string>
+    <string name="err_unsupported_contract">This server is too old for this app. Ask the administrator to update it.</string>
+    <string name="err_instance_changed">This address now answers as a different server. Nothing was signed in.</string>
+    <string name="err_invitation_not_found">This invitation is not valid any more (revoked, expired or used up). Ask the administrator for a new one.</string>
+    <string name="err_device_limit">This account has reached its device limit. Remove a device on the web, then try again.</string>
+    <string name="err_refresh_conflict">The session is being renewed. Try again in a moment.</string>
 </resources>

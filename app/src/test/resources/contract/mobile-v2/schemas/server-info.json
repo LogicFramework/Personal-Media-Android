@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "server-info.json",
+  "type": "object",
+  "required": ["product", "api", "contract_revision", "api_revisions", "capabilities", "instance_id", "server_name", "login", "captcha", "mail_configured"],
+  "properties": {
+    "product": { "const": "pms" },
+    "api": { "type": "integer" },
+    "contract_revision": { "const": 2 },
+    "api_revisions": { "type": "array", "items": { "type": "integer" } },
+    "capabilities": { "type": "array", "items": { "type": "string" } },
+    "instance_id": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" },
+    "server_name": { "type": "string" },
+    "login": {
+      "type": "object",
+      "required": ["member", "admin", "code_length", "code_ttl_seconds", "resend_after_seconds"],
+      "properties": {
+        "member": { "type": "array", "items": { "enum": ["email_code"] } },
+        "admin": { "type": "array", "items": { "enum": ["password", "email_code"] } },
+        "code_length": { "const": 6 },
+        "code_ttl_seconds": { "const": 900 },
+        "resend_after_seconds": { "const": 60 }
+      }
+    },
+    "captcha": {
+      "type": ["object", "null"],
+      "required": ["provider", "required", "site_key"],
+      "properties": {
+        "provider": { "enum": ["recaptcha_v2", "recaptcha_v3"] },
+        "required": { "type": "boolean" },
+        "site_key": { "type": "string" }
+      }
+    },
+    "mail_configured": { "type": "boolean" }
+  }
+}

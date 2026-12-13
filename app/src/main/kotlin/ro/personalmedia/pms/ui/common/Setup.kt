@@ -195,8 +195,9 @@ fun CertificateDialog(c: CertPrompt, onTrust: () -> Unit, onCancel: () -> Unit) 
 }
 
 /**
- * Phone and tablet sign-in. Members: email, the server-hosted reCAPTCHA in the browser, a six-digit code. Administrators may choose a
- * password instead; that choice is the same link for every visitor and never depends on what was typed.
+ * Phone and tablet sign-in. Members: email and a six-digit code. A server that requires reCAPTCHA is signed in to through the external
+ * browser (native authorization, PKCE, approval and polling). Administrators may choose a password instead where the server allows it;
+ * that choice is the same link for every visitor and never depends on what was typed.
  */
 @Composable
 fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
@@ -217,9 +218,30 @@ fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
         Wordmark()
         Text(stringResource(if (st.step == Step.Admin) R.string.admin_title else R.string.signin_title), style = MaterialTheme.typography.headlineMedium, color = Pms.TextHi)
         server?.let { Text(stringResource(R.string.signin_server, it.name + " · " + it.base.host), style = MaterialTheme.typography.bodyMedium, color = Pms.TextLow) }
-        if (flow.hasInvitation) Text(stringResource(if (st.invitation?.state == "valid" || st.invitation == null) R.string.invite_banner else R.string.invite_problem), color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium)
+        if (flow.hasInvitation) {
+            Text(stringResource(if (st.invitationProblem) R.string.invite_problem else R.string.invite_banner), color = if (st.invitationProblem) Pms.Error else Pms.AccentHi, style = MaterialTheme.typography.bodyMedium)
+            // What the server says about the invitation (it consumes nothing): the hinted address and what it grants.
+            st.invitation?.let { inv ->
+                inv.emailHint?.let { Text(it, color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium) }
+                if (inv.grantsSummary.isNotEmpty()) Text(inv.grantsSummary.joinToString(" · "), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+            }
+        }
         when (st.step) {
-            Step.Email -> {
+            Step.Loading -> {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                    Text(stringResource(R.string.signin_loading), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Step.Email -> if (st.browserOnly) {
+                // The server requires a challenge that cannot run natively: the external browser is the way in (native authorization).
+                Text(stringResource(R.string.browser_only_note), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    PmsButton(stringResource(R.string.browser_continue), onClick = flow::startBrowser, enabled = !st.busy)
+                    if (vm.canCancelAdd || vm.activeEntry != null) PmsButton(stringResource(R.string.cancel), onClick = vm::cancelAuth, primary = false)
+                    if (st.busy) CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
+                }
+            } else {
                 OutlinedTextField(
                     value = email, onValueChange = { email = it }, singleLine = true, label = { Text(stringResource(R.string.signin_email)) },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus), colors = fieldColors(), enabled = !st.busy,
@@ -234,20 +256,21 @@ fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
                     if (vm.canCancelAdd || vm.activeEntry != null) PmsButton(stringResource(R.string.cancel), onClick = vm::cancelAuth, primary = false)
                     if (st.busy) CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
                 }
-                PmsButton(stringResource(R.string.admin_link), onClick = { flow.adminPasswordChoice(true) }, primary = false)
+                if (st.info?.adminPassword == true) PmsButton(stringResource(R.string.admin_link), onClick = { flow.adminPasswordChoice(true) }, primary = false)
+                if (st.info?.nativeSignIn == true) PmsButton(stringResource(R.string.browser_instead), onClick = flow::startBrowser, primary = false, enabled = !st.busy)
             }
-            Step.Captcha -> {
-                Text(stringResource(R.string.captcha_title), color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.captcha_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
-                st.captchaUrl?.let { Text(it, color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium) }
+            Step.Browser -> {
+                Text(stringResource(R.string.browser_title), color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.browser_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                st.authorizationUrl?.let { Text(it, color = Pms.AccentHi, style = MaterialTheme.typography.bodyMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = Pms.Accent, strokeWidth = 3.dp)
-                    PmsButton(stringResource(R.string.captcha_open), onClick = flow::reopenBrowser, primary = false)
+                    PmsButton(stringResource(R.string.browser_open), onClick = flow::reopenBrowser, primary = false)
                     PmsButton(stringResource(R.string.cancel), onClick = flow::changeEmail, primary = false)
                 }
             }
             Step.Code -> {
-                Text(stringResource(R.string.code_sent, st.masked), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.code_sent, st.email), color = Pms.TextMid, style = MaterialTheme.typography.bodyLarge)
                 val label = stringResource(R.string.code_field)
                 OutlinedTextField(
                     // Paste works with spaces or a dash; only digits stay, so a leading zero is never lost (it is text, not a number).
@@ -261,6 +284,7 @@ fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
                 )
                 if (st.localError == LocalError.BadCode) Text(stringResource(R.string.code_bad), color = Pms.Error, style = MaterialTheme.typography.bodyMedium)
                 val expiresIn = ((st.codeExpiresAtMs - now) / 1000).coerceAtLeast(0)
+                st.attemptsLeft?.let { if (!st.codeDead && it < 5) Text(stringResource(R.string.code_attempts, it), color = Pms.TextMid, style = MaterialTheme.typography.labelMedium) }
                 Text(
                     if (st.codeDead || expiresIn == 0L) stringResource(R.string.code_dead) else stringResource(R.string.code_expires, formatTime(expiresIn * 1000)),
                     color = if (st.codeDead || expiresIn == 0L) Pms.Error else Pms.TextLow, style = MaterialTheme.typography.labelMedium,
@@ -299,7 +323,7 @@ fun SignInScreen(vm: AppViewModel, flow: SignInFlow, tv: Boolean = false) {
             }
         }
         st.error?.let { Text(errorText(it), color = Pms.Error, style = MaterialTheme.typography.bodyMedium) }
-        if (st.step != Step.Captcha) PmsButton(stringResource(R.string.change_server), onClick = vm::cancelAuth, primary = false)
+        if (st.step != Step.Browser) PmsButton(stringResource(R.string.change_server), onClick = vm::cancelAuth, primary = false)
     }
 }
 

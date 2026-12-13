@@ -1,0 +1,21 @@
+{
+  "name": "after-revocation",
+  "group": "revocation",
+  "schema": "problem.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "headers": {
+      "Authorization": "Bearer pms_at_REVOKED"
+    }
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "about:blank",
+      "title": "Sign in required",
+      "status": 401,
+      "code": "unauthenticated"
+    }
+  }
+}
