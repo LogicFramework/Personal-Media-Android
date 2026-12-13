@@ -1,20 +1,25 @@
 """A stand-in for Personal Media Server, for developing and testing the Android app without touching a real server.
 
-It follows docs/API.md of the real server for the catalogue and playback (Direct Play, HLS, progress) with a generated catalogue.
-Sign-in follows docs/CLIENT-CONTRACT-V2.md of the Android client, which is PROVISIONAL: the real server had no mobile-contract-v2 when
-this was written. This file is therefore a MOCK of a proposal, not evidence that any real server implements it.
+The catalogue and playback (Direct Play, HLS, progress) follow docs/API.md of the real server, with a generated catalogue.
+Accounts and sign-in follow the server's own contract: docs/mobile-contract-v2.md and docs/contracts/mobile-v2/ in
+https://github.com/LogicFramework/Personal-Media-Server (revision 2). The server's examples are the reference for every shape; the app's
+unit tests run against a copy of them, and tools/mock-server/contract_smoke.py replays them against this mock. This is still a MOCK:
+it proves the app talks the contract, not that any real server was reached.
 
-Accounts (per instance): member demo@example.test (member, signs in by email code only), administrator admin@example.test
-(user "admin" / password "admin", or an email code). Codes never leave this process: GET /_mock/mail lists them (test capture only).
-The reCAPTCHA step is replaced by a test page (GET /captcha/<tx>) that a script or a person can pass; no real Google keys are involved.
+Accounts (per instance): member demo@example.test (member, email code only), administrator admin@example.test (user "admin" /
+password "admin", or an email code). Codes never leave this process: GET /_mock/mail lists them (test capture only).
+Captcha: off by default (`captcha: null`, in-app email code). `/_mock/captcha?on=1` makes the server require a challenge; code and password
+sign-in then answer 400 captcha_required and the app uses the native browser flow. The approval page (GET /app-signin?code=...) is a test
+page, not Google reCAPTCHA: no real keys are involved.
 
     python tools/mock-server/mock_pms.py --port 8099 --instance mock-A --name "Mock A"
     python tools/mock-server/mock_pms.py --port 8098 --instance mock-B --name "Mock B" --grants limited --offset 5
 
 Two instances give the same email, overlapping numeric ids (1, 5001, ...), different titles, posters, grants and progress.
-Admin switches: /_mock/revoke (confirmed revocation of every session), /_mock/expire (access tokens stop working, refresh still works),
-/_mock/suspend?on=1|0, /_mock/grants?mode=all|limited, /_mock/empty?on=1|0, /_mock/reset, /_mock/down?on=1|0,
-/_mock/slow?start=MS&stream=MS, /_mock/mail, /_mock/captcha-pass?tx=ID, /_mock/invite?kind=named|shareable&email=..., /_mock/log, /_mock/state.
+Admin switches: /_mock/revoke (every session ended), /_mock/expire (access tokens stop working, refresh still works),
+/_mock/suspend?on=1|0, /_mock/grants?mode=all|limited, /_mock/empty?on=1|0, /_mock/reset, /_mock/down?on=1|0, /_mock/legacy?on=1|0 (answers
+like a revision 1 server), /_mock/captcha?on=1|0, /_mock/slow?start=MS&stream=MS, /_mock/mail, /_mock/native-approve?code=USER_CODE[&deny=1],
+/_mock/invite?kind=email|link&email=..., /_mock/log, /_mock/state.
 Never use real media or accounts here.
 """
 import argparse, base64, hashlib, json, os, random, re, subprocess, sys, threading, time, uuid
@@ -24,8 +29,8 @@ from urllib.parse import urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parent
 MEDIA = ROOT / "media"
-CFG = {"instance": "mock-A", "name": "Mock A", "grants": "all", "offset": 0, "resend": 60, "access_ttl": 900, "code_ttl": 900, "port": 8099}
-STATE = {"tokens": {}, "tx": {}, "codes": {}, "mail": [], "invites": {}, "refresh": {}, "devices": {}, "suspended": False, "next_device": 10, "pairs": {}, "progress": {}, "watched": set(), "sessions": {}, "empty": False, "down": False, "slow_stream_ms": 0, "slow_start_ms": 0, "report_log": []}
+CFG = {"instance": "mock-A", "name": "Mock A", "grants": "all", "offset": 0, "resend": 60, "access_ttl": 3600, "code_ttl": 900, "port": 8099, "captcha": False, "legacy": False, "native_interval": 2}
+STATE = {"tokens": {}, "tx": {}, "native": {}, "codes": {}, "mail": [], "invites": {}, "refresh": {}, "devices": {}, "suspended": False, "next_device": 10, "pairs": {}, "progress": {}, "watched": set(), "sessions": {}, "empty": False, "down": False, "slow_stream_ms": 0, "slow_start_ms": 0, "report_log": []}
 LOCK = threading.Lock()
 
 WORDS_A = ["Ember", "Silent", "Crimson", "Northern", "Paper", "Glass", "Hollow", "Velvet", "Iron", "Midnight", "Golden", "Winter", "Lost", "Electric", "Quiet", "Savage"]
@@ -177,8 +182,8 @@ class H(BaseHTTPRequestHandler):
         for k, v in (headers or {}).items(): self.send_header(k, v)
         self.end_headers(); self.wfile.write(b)
 
-    def problem(self, code, name, detail="", headers=None):
-        self.send_json(code, {"type": "about:blank", "title": name, "status": code, "code": name, "detail": detail or name, "errors": {}}, headers)
+    def problem(self, code, name, detail="", headers=None, extra=None):
+        self.send_json(code, {"type": "about:blank", "title": detail or name, "status": code, "code": name, **({"detail": detail} if detail else {}), **(extra or {})}, headers)
 
     def body(self):
         return self._body
@@ -243,27 +248,22 @@ class H(BaseHTTPRequestHandler):
                 elif p.endswith("suspend"): STATE["suspended"] = q.get("on", ["1"])[0] == "1"
                 elif p.endswith("grants"): CFG["grants"] = q.get("mode", ["all"])[0]
                 elif p.endswith("mail"): return self.send_json(200, [x for x in STATE["mail"] if not q.get("to") or x["to"] == q["to"][0]])
-                elif p.endswith("captcha-pass"):
-                    t = STATE["tx"].get(q.get("tx", [""])[0])
-                    if t: t["passed"] = True
+                elif p.endswith("captcha"): CFG["captcha"] = q.get("on", ["1"])[0] == "1"
+                elif p.endswith("legacy"): CFG["legacy"] = q.get("on", ["1"])[0] == "1"
+                elif p.endswith("native-approve"):
+                    n = next((x for x in STATE["native"].values() if x["user_code"] == q.get("code", [""])[0]), None)
+                    if n: n["status"] = "denied" if q.get("deny", ["0"])[0] == "1" else "approved"; n["as"] = q.get("as", ["member"])[0]
                 elif p.endswith("invite"):
                     tok = base64.urlsafe_b64encode(os.urandom(18)).decode().rstrip("=")
-                    STATE["invites"][tok] = {"kind": q.get("kind", ["named"])[0], "email": (q.get("email", [""])[0]).lower(), "state": "valid", "exp": time.time() + int(q.get("ttl", ["86400"])[0])}
+                    kind = "link" if q.get("kind", ["email"])[0] == "link" else "email"
+                    STATE["invites"][tok] = {"kind": kind, "email": (q.get("email", [""])[0]).lower(), "state": "valid", "exp": time.time() + int(q.get("ttl", ["86400"])[0])}
                     return self.send_json(200, {"token": tok, "link": f"http://{self.headers.get('Host')}/invite/{tok}"})
                 elif p.endswith("state"): return self.send_json(200, {"instance": CFG["instance"], "grants": CFG["grants"], "devices": [d for d in STATE["devices"].values()], "progress": {f"{a}:{t}": v for (a, t), v in STATE["progress"].items()}})
             return self.send_json(200, {"ok": True})
         if STATE["down"] and not p.startswith("/_mock"):
             self.close_connection = True; return
         try:
-            mm = re.fullmatch(r"/captcha/(\w+)(/pass)?", p)
-            if mm:
-                t = STATE["tx"].get(mm.group(1))
-                if not t: return self.raw(404, b"unknown or expired", "text/plain")
-                if mm.group(2) and m == "POST": t["passed"] = True
-                html = ("<!doctype html><meta name=viewport content='width=device-width'><title>Test challenge</title><body style='font-family:sans-serif;padding:2em'>"
-                        "<h2>Test challenge (mock, not Google reCAPTCHA)</h2>" + ("<p>Passed. Return to the app.</p>" if t["passed"] else
-                        f"<form method=post action='/captcha/{mm.group(1)}/pass'><button style='font-size:1.4em;padding:.6em 1em'>I am not a robot</button></form>") + "</body>")
-                return self.raw(200, html.encode(), "text/html; charset=utf-8")
+            if p == "/app-signin": return self.app_signin(q, m)
             if p.startswith("/artwork/"): return self.artwork(p)
             if p.startswith("/stream/"): return self.stream(p, m)
             self.api(p, m, q)
@@ -307,11 +307,17 @@ class H(BaseHTTPRequestHandler):
         self.problem(404, "not_found")
 
     def api(self, p, m, q):
+        want = self.headers.get("X-PMS-Contract")
+        if want and want not in ("1", "2") and p.startswith("/api/"):
+            return self.problem(426, "unsupported_contract", "Contract revision not supported", extra={"supported": [1, 2]})
         if p == "/api/v1/server":
-            return self.send_json(200, {"product": "pms", "api": 1, "name": CFG["name"], "mobile_contract": {
-                "revision": 2, "instance_id": CFG["instance"], "api_revision": 2, "login_methods": ["email_code", "admin_password", "admin_email_code", "tv_pairing"],
-                "captcha": {"provider": "recaptcha", "mode": "browser"}}})
-        if p.startswith("/api/v1/mobile/") and self.mobile(p, m, q): return
+            if CFG["legacy"]: return self.send_json(200, {"product": "pms", "api": 1})
+            return self.send_json(200, {"product": "pms", "api": 1, "contract_revision": 2, "api_revisions": [1, 2],
+                "capabilities": ["email_code_login", "invitations", "refresh_credentials", "native_authorization", "tv_pairing", "effective_permissions", "sessions"],
+                "instance_id": instance_uuid(), "server_name": CFG["name"],
+                "login": {"member": ["email_code"], "admin": ["password", "email_code"], "code_length": 6, "code_ttl_seconds": CFG["code_ttl"], "resend_after_seconds": CFG["resend"]},
+                "captcha": {"provider": "recaptcha_v2", "required": True, "site_key": "MOCK_TEST_SITE_KEY"} if CFG["captcha"] else None, "mail_configured": True})
+        if not CFG["legacy"] and self.contract(p, m, q): return
         if p == "/api/v1/devices/pair" and m == "POST":
             b = self.body(); dc = uuid.uuid4().hex; code = "".join(ch for ch in uuid.uuid4().hex.upper() if ch in "BCDFGHJKLMNPQRSTVWXZ23456789")[:8].ljust(8, "B")
             with LOCK: STATE["pairs"][dc] = {"polls": 0, "name": b.get("name", "TV"), "created": time.time()}
@@ -322,14 +328,39 @@ class H(BaseHTTPRequestHandler):
             if not pr or time.time() - pr["created"] > 600: return self.problem(410, "expired")
             pr["polls"] += 1
             if pr["polls"] < 3: return self.send_json(202, {"status": "authorization_pending"})
-            STATE["pairs"].pop(dc); return self.send_json(200, self.grant(1, pr["name"], "google_tv", "view"), {"Cache-Control": "no-store"})
+            STATE["pairs"].pop(dc); return self.send_json(200, self.pair_grant(1, pr["name"]), {"Cache-Control": "no-store"})
         acct = self.auth()
         if not acct: return self.problem(401, "unauthenticated")
         pid = acct["acct"]
         if p == "/api/v1/me":
             a = account_of(pid)
-            return self.send_json(200, {"account": acct_json(a), "identity": identity_json(a), "device": {"id": acct["device"]["id"], "name": acct["name"], "platform": acct["platform"], "scope": acct["scope"]},
-                                        "permissions": {"max_streams": 2, "max_height": 1080, "allow_transcode": True, "allow_download": False, "all_libraries": CFG["grants"] == "all"}})
+            return self.send_json(200, {"account": acct_json(a), "identity": identity_json(a), "device": {"id": acct["device"]["id"], "name": acct["name"], "platform": acct["platform"], "scope": acct["scope"]}})
+        if p == "/api/v1/me/permissions":
+            allp = CFG["grants"] == "all"
+            return self.send_json(200, {"access": {"all": allp, "libraries": [] if allp else [3], "titles": [], "collections": [],
+                                                   "sources": [] if allp else [{"grant_id": 5, "label": "Movies night", "scope": "library", "scope_id": 3, "expires_at": None}]},
+                                        "limits": {"max_streams": 2, "max_devices": 5, "max_height": 1080, "transcoding": True, "download": False},
+                                        "membership": {"state": "active", "access_expires_at": None}})
+        if p == "/api/v1/auth/logout" and m == "POST":
+            acct["device"]["alive"] = False; return self.raw(204, b"", "text/plain")
+        if p.startswith("/api/v1/sessions"):
+            mine = [d for d in STATE["devices"].values() if d["acct"] == acct["acct"] and d["alive"]]
+            if p == "/api/v1/sessions" and m == "GET":
+                rows = [{"id": f"d{d['id']}", "kind": "tv" if d["scope"] == "view" else "app", "name": d["name"], "platform": d["platform"], "created_at": d["created_at"], "last_used_at": d["last"], "expires_at": None, "current": d["id"] == acct["device"]["id"]} for d in mine]
+                rows.append({"id": "w7", "kind": "browser", "name": "Browser", "platform": "web", "created_at": "2026-12-12T08:00:00Z", "last_used_at": "2026-12-12T09:00:00Z", "expires_at": "2027-06-12T08:00:00Z", "current": False})
+                return self.send_json(200, {"data": rows})
+            if acct["scope"] == "view": return self.problem(403, "forbidden", "A television session cannot revoke sessions")
+            if p == "/api/v1/sessions/revoke-others" and m == "POST":
+                n = 0
+                for d in mine:
+                    if d["id"] != acct["device"]["id"]: d["alive"] = False; n += 1
+                return self.send_json(200, {"revoked": n})
+            mm = re.fullmatch(r"/api/v1/sessions/d(\d+)", p)
+            if mm and m == "DELETE":
+                d = next((d for d in mine if d["id"] == int(mm.group(1))), None)
+                if not d: return self.problem(404, "not_found")
+                d["alive"] = False; return self.raw(204, b"", "text/plain")
+            if re.fullmatch(r"/api/v1/sessions/w\d+", p) and m == "DELETE": return self.raw(204, b"", "text/plain")
         empty = STATE["empty"]
         if p == "/api/v1/home":
             if empty: return self.send_json(200, {"featured": None, "continue": [], "recent": []})
@@ -418,141 +449,156 @@ class H(BaseHTTPRequestHandler):
         self.problem(404, "not_found")
 
     def grant(self, acct_id, name, platform, scope="full"):
-        """A new device session: short access token, rotating refresh token."""
+        """Credentials of a new device (contract section 7): one-hour access token, rotating refresh token."""
         a = account_of(acct_id); now = time.time()
         with LOCK:
             did = STATE["next_device"]; STATE["next_device"] += 1
-            d = {"id": did, "name": name, "platform": platform, "scope": scope, "acct": acct_id, "alive": True, "last": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            d = {"id": did, "name": name, "platform": platform, "scope": scope, "acct": acct_id, "alive": True, "last": utc(), "created_at": utc()}
             STATE["devices"][did] = d
-            tok, rt = "acc_" + uuid.uuid4().hex, "ref_" + uuid.uuid4().hex
+            tok, rt = "pms_at_" + uuid.uuid4().hex, "pms_rt_" + uuid.uuid4().hex
             STATE["tokens"][tok] = {"token": tok, "device": did, "exp": now + CFG["access_ttl"]}
-            STATE["refresh"][rt] = {"device": did, "used": False}
-        return {"access_token": tok, "expires_in": CFG["access_ttl"], "refresh_token": rt, "account": acct_json(a), "identity": identity_json(a),
-                "device": {"id": did, "name": name, "platform": platform, "scope": scope}, "instance_id": CFG["instance"]}
+            STATE["refresh"][rt] = {"device": did, "used": False, "used_at": 0}
+        return {"account": acct_json(a), "identity": identity_json(a), "device": {"id": did, "name": name, "platform": platform, "scope": scope},
+                "access_token": tok, "access_expires_in": CFG["access_ttl"], "refresh_token": rt}
 
-    def tx_ok(self, b, need_pass=True):
-        t = STATE["tx"].get(b.get("transaction_id"))
-        if not t or time.time() - t["created"] > 600: self.problem(410, "transaction_expired"); return None
-        if need_pass and not t["passed"]: self.problem(403, "captcha_required"); return None
-        return t
+    def pair_grant(self, acct_id, name):
+        """Television pairing still answers as in revision 1: a token that does not renew, scope `view`."""
+        a = account_of(acct_id)
+        with LOCK:
+            did = STATE["next_device"]; STATE["next_device"] += 1
+            STATE["devices"][did] = {"id": did, "name": name, "platform": "google_tv", "scope": "view", "acct": acct_id, "alive": True, "last": utc(), "created_at": utc()}
+            tok = "pms_dt_" + uuid.uuid4().hex
+            STATE["tokens"][tok] = {"token": tok, "device": did, "exp": time.time() + 10 * 365 * 86400}
+        return {"token": tok, "device": {"id": did, "name": name, "platform": "google_tv", "scope": "view"}, "account": {"id": a["id"], "username": a["username"], "role": a["role"]}}
 
-    def pkce_ok(self, t, verifier):
-        d = base64.urlsafe_b64encode(hashlib.sha256((verifier or "").encode()).digest()).decode().rstrip("=")
-        if d != t["challenge"]: self.problem(400, "pkce_mismatch"); return False
-        return True
+    def captcha_gate(self, b):
+        """With a challenge required the app must use native authorization: the contract answers 400 captcha_required."""
+        if CFG["captcha"] and not b.get("captcha_token"):
+            self.problem(400, "captcha_required", "Use native authorization: POST /api/v1/auth/native/start"); return True
+        return False
 
-    def mobile(self, p, m, q):
-        """Client contract v2 (PROVISIONAL). Returns True when it answered."""
+    def app_signin(self, q, m):
+        """The approval page the external browser shows (a test page: no Google reCAPTCHA, no real accounts)."""
+        code = q.get("code", [""])[0]
+        n = next((x for x in STATE["native"].values() if x["user_code"] == code), None)
+        if not n or time.time() - n["created"] > 600: return self.raw(404, b"unknown or expired", "text/plain")
+        if m == "POST":
+            n["status"] = "approved"; n["as"] = "admin" if "as=admin" in self.path else "member"
+        done = n["status"] != "pending"
+        html = ("<!doctype html><meta name=viewport content='width=device-width'><title>Connect device</title><body style='font-family:sans-serif;padding:2em'>"
+                f"<h2>Connect {n['name']} ({n['platform']}) to {CFG['name']}</h2><p>Test page (mock, not Google reCAPTCHA).</p>" +
+                ("<p>Approved. Return to the app.</p>" if done else f"<form method=post action='/app-signin?code={code}'><button style='font-size:1.4em;padding:.6em 1em'>I am not a robot - approve</button></form>") + "</body>")
+        return self.raw(200, html.encode(), "text/html; charset=utf-8")
+
+    def contract(self, p, m, q):
+        """The server's mobile contract, revision 2 (docs/mobile-contract-v2.md). Returns True when it answered."""
         b = self.body()
-        if p == "/api/v1/mobile/transactions" and m == "POST":
-            tx = uuid.uuid4().hex[:20]
-            STATE["tx"][tx] = {"challenge": b.get("code_challenge"), "state": b.get("state"), "passed": False, "created": time.time()}
-            self.send_json(201, {"transaction_id": tx, "captcha_url": f"http://{self.headers.get('Host')}/captcha/{tx}", "interval": 2, "expires_in": 600}); return True
-        mm = re.fullmatch(r"/api/v1/mobile/transactions/(\w+)", p)
-        if mm and m == "GET":
-            t = STATE["tx"].get(mm.group(1))
-            if not t or time.time() - t["created"] > 600: self.send_json(200, {"status": "expired"}); return True
-            if q.get("state", [""])[0] != t["state"]: self.problem(403, "state_mismatch"); return True
-            self.send_json(200, {"status": "captcha_passed" if t["passed"] else "pending"}); return True
-        mm = re.fullmatch(r"/api/v1/mobile/invitations/([\w-]+)", p)
+        mm = re.fullmatch(r"/api/v1/invitations/([\w-]+)", p)
         if mm and m == "GET":
             inv = STATE["invites"].get(mm.group(1))
-            if not inv: self.problem(404, "invitation_invalid"); return True
-            st = "expired" if time.time() > inv["exp"] else inv["state"]
-            self.send_json(200, {"kind": inv["kind"], "state": st, "server_name": CFG["name"], "instance_id": CFG["instance"], "email_hint": mask(inv["email"]) if inv["email"] else None}); return True
-        if p == "/api/v1/mobile/auth/code" and m == "POST":
-            t = self.tx_ok(b)
-            if t is None: return True
-            em = str(b.get("email", "")).strip().lower(); now = time.time()
-            prev = STATE["codes"].get(em)
-            if prev and now - prev["issued"] < CFG["resend"]:
-                self.problem(429, "resend_too_soon", headers={"Retry-After": str(int(CFG["resend"] - (now - prev["issued"])) + 1)}); return True
+            if not inv or inv["state"] != "valid" or time.time() > inv["exp"]: self.problem(404, "invitation_not_found", "Invitation not found"); return True
+            self.send_json(200, {"invitation": {"kind": inv["kind"], "server_name": CFG["name"], **({"email_hint": mask(inv["email"])} if inv["kind"] == "email" else {}),
+                                                "expires_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(inv["exp"])), "grants_summary": ["All libraries"]}}); return True
+        if p == "/api/v1/auth/code/start" and m == "POST":
+            if self.captcha_gate(b): return True
+            em = str(b.get("email", "")).strip().lower()
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", em): self.problem(422, "validation_failed", "Malformed email", extra={"errors": {"email": "invalid"}}); return True
+            now = time.time()
             known = em in ACCOUNTS
-            inv = STATE["invites"].get(b.get("invitation") or "")
-            if inv:
-                if time.time() > inv["exp"]: self.problem(410, "invitation_expired"); return True
-                if inv["state"] != "valid": self.problem(409, "invitation_used"); return True
-                known = known or inv["kind"] == "shareable" or inv["email"] == em
-            elif b.get("invitation"): self.problem(404, "invitation_invalid"); return True
-            # The answer is the same for every address, known or not, administrator or not; only the mail differs.
-            if known:
-                code = f"{random.randint(0, 999999):06d}"
-                STATE["codes"][em] = {"code": code, "issued": now, "exp": now + CFG["code_ttl"], "guesses": 0, "used": False}
-                STATE["mail"].append({"to": em, "code": code, "ts": now})
-            else: STATE["codes"][em] = {"dummy": True, "issued": now}
-            self.send_json(202, {"masked_destination": mask(em), "expires_in": CFG["code_ttl"], "resend_after": CFG["resend"]}); return True
-        if p == "/api/v1/mobile/auth/verify" and m == "POST":
-            t = self.tx_ok(b)
-            if t is None or not self.pkce_ok(t, b.get("code_verifier")): return True
-            em = str(b.get("email", "")).strip().lower(); c = STATE["codes"].get(em)
-            if not c or c.get("dummy") or c["used"]: self.problem(422, "code_invalid"); return True
-            if time.time() > c["exp"]: self.problem(410, "code_expired"); return True
-            if c["guesses"] >= 5: self.problem(423, "code_locked"); return True
-            if str(b.get("code", "")) != c["code"]:
-                c["guesses"] += 1
-                if c["guesses"] >= 5: self.problem(423, "code_locked")
-                else: self.problem(422, "code_invalid", f"{5 - c['guesses']} attempts left")
-                return True
-            inv = STATE["invites"].get(b.get("invitation") or "")
+            inv = STATE["invites"].get(b.get("invitation_token") or "")
+            if b.get("purpose") == "invitation" and inv and inv["state"] == "valid" and now < inv["exp"]:
+                known = known or inv["kind"] == "link" or inv["email"] == em
+            tx = base64.urlsafe_b64encode(os.urandom(16)).decode().rstrip("=")
+            cl = b.get("client") or {}
+            # The answer is the same for every well-formed address, known or not, administrator or not; only the mail differs.
+            STATE["tx"][tx] = {"email": em, "known": known, "invitation": (b.get("invitation_token") or None), "created": now, "issued": 0, "code": None, "exp": 0, "left": 5, "done": False,
+                               "name": str(cl.get("name") or "Phone")[:60], "platform": cl.get("platform") or "android"}
+            self.issue(STATE["tx"][tx]); self.send_json(202, self.challenge(tx)); return True
+        if p == "/api/v1/auth/code/resend" and m == "POST":
+            tx = b.get("transaction_id"); t = STATE["tx"].get(tx)
+            if not t or t["done"] or time.time() - t["created"] > 3600: self.problem(410, "transaction_expired", "Start again"); return True
+            wait = CFG["resend"] - (time.time() - t["issued"])
+            if wait > 0: self.problem(429, "too_many_attempts", "Too many attempts", headers={"Retry-After": str(int(wait) + 1)}); return True
+            self.issue(t); self.send_json(202, self.challenge(tx)); return True
+        if p == "/api/v1/auth/code/verify" and m == "POST":
+            t = STATE["tx"].get(b.get("transaction_id"))
+            if not t or t["done"]: self.problem(410, "transaction_expired", "Start again"); return True
+            if time.time() > t["exp"]: t["done"] = True; self.problem(410, "transaction_expired", "The code expired"); return True
+            if not t["known"] or str(b.get("code", "")) != t["code"]:
+                t["left"] -= 1
+                if t["left"] <= 0: t["done"] = True
+                self.problem(422, "invalid_code", "The code is not correct", extra={"attempts_left": max(t["left"], 0)}); return True
+            t["done"] = True
+            inv = STATE["invites"].get(t["invitation"] or "")
+            em = t["email"]
             if em not in ACCOUNTS:
-                if not inv or inv["state"] != "valid": self.problem(422, "code_invalid"); return True
-                ACCOUNTS[em] = {"id": 100 + len(ACCOUNTS), "role": "member", "name": em.split("@")[0].title(), "username": em.split("@")[0]}
-            if inv and inv["kind"] == "named": inv["state"] = "used"
-            c["used"] = True
-            if STATE["suspended"]: self.problem(403, "account_suspended"); return True
-            self.send_json(200, self.grant(ACCOUNTS[em]["id"], t.get("name", "Phone"), "android"), {"Cache-Control": "no-store"}); return True
-        if p == "/api/v1/mobile/auth/admin-password" and m == "POST":
-            t = self.tx_ok(b)
-            if t is None or not self.pkce_ok(t, b.get("code_verifier")): return True
-            if b.get("username") != "admin" or b.get("password") != "admin": self.problem(401, "invalid_credentials"); return True
-            self.send_json(200, self.grant(ACCOUNTS["admin@example.test"]["id"], "Phone", "android"), {"Cache-Control": "no-store"}); return True
-        if p == "/api/v1/mobile/auth/refresh" and m == "POST":
+                if not inv or inv["state"] != "valid": self.problem(410, "transaction_expired", "Start again"); return True
+                ACCOUNTS[em] = {"id": 100 + len(ACCOUNTS), "role": "member", "name": em.split("@")[0].title(), "username": em}
+            if inv and inv["kind"] == "email": inv["state"] = "used"
+            if STATE["suspended"]: self.problem(403, "account_suspended", "The account is suspended"); return True
+            self.send_json(200, self.grant(ACCOUNTS[em]["id"], t["name"], t["platform"]), {"Cache-Control": "no-store"}); return True
+        if p == "/api/v1/auth/password" and m == "POST":
+            if self.captcha_gate(b): return True
+            u = b.get("username")
+            acct = next((a for e, a in ACCOUNTS.items() if u in (a["username"], e)), None)
+            if acct and acct["role"] != "admin": self.problem(403, "password_not_allowed", "Members sign in with an email code"); return True
+            if not acct or b.get("password") != "admin": self.problem(401, "invalid_credentials", "Wrong user name or password"); return True
+            if STATE["suspended"]: self.problem(403, "account_suspended", "The account is suspended"); return True
+            cl = b.get("client") or {}
+            self.send_json(200, self.grant(acct["id"], str(cl.get("name") or "Phone")[:60], cl.get("platform") or "android"), {"Cache-Control": "no-store"}); return True
+        if p == "/api/v1/auth/native/start" and m == "POST":
+            if len(str(b.get("state", ""))) < 16 or not b.get("code_challenge") or b.get("code_challenge_method") != "S256": self.problem(422, "validation_failed", "state, code_challenge and S256 are required"); return True
+            dc = base64.urlsafe_b64encode(os.urandom(24)).decode().rstrip("="); uc = "".join(random.choice("BCDFGHJKLMNPQRSTVWXZ23456789") for _ in range(8))
+            STATE["native"][dc] = {"challenge": b["code_challenge"], "state": b["state"], "status": "pending", "created": time.time(), "name": str(b.get("name") or "Phone")[:60], "platform": b.get("platform") or "android", "user_code": uc, "as": "member"}
+            self.send_json(201, {"device_code": dc, "authorization_url": f"http://{self.headers.get('Host')}/app-signin?code={uc}", "expires_in": 600, "interval": CFG["native_interval"], "state": b["state"]}); return True
+        if p == "/api/v1/auth/native/token" and m == "POST":
+            n = STATE["native"].get(b.get("device_code"))
+            if not n or time.time() - n["created"] > 600: self.problem(410, "expired", "The request has expired"); return True
+            d = base64.urlsafe_b64encode(hashlib.sha256(str(b.get("code_verifier") or "").encode()).digest()).decode().rstrip("=")
+            if d != n["challenge"]: STATE["native"].pop(b.get("device_code"), None); self.problem(400, "pkce_mismatch", "The verifier does not match"); return True
+            if n["status"] == "pending": self.send_json(202, {"status": "authorization_pending"}); return True
+            STATE["native"].pop(b.get("device_code"), None)
+            if n["status"] == "denied" or STATE["suspended"]: self.problem(403, "access_denied", "The request was refused"); return True
+            em = "admin@example.test" if n["as"] == "admin" else "demo@example.test"
+            self.send_json(200, {"state": n["state"], "credentials": self.grant(ACCOUNTS[em]["id"], n["name"], n["platform"])}, {"Cache-Control": "no-store"}); return True
+        if p == "/api/v1/auth/refresh" and m == "POST":
             with LOCK:
-                r = STATE["refresh"].get(b.get("refresh_token"))
-                d = STATE["devices"].get(r["device"]) if r else None
-                if not r or not d or not d["alive"]: pass
-                elif STATE["suspended"]: self.problem(401, "account_suspended"); return True
-                elif r["used"]:
-                    d["alive"] = False; r = None   # a rotated token presented twice: the whole device session is revoked
-                else:
-                    r["used"] = True
-                    tok, rt = "acc_" + uuid.uuid4().hex, "ref_" + uuid.uuid4().hex
-                    STATE["tokens"][tok] = {"token": tok, "device": d["id"], "exp": time.time() + CFG["access_ttl"]}; STATE["refresh"][rt] = {"device": d["id"], "used": False}
-                    a = account_of(d["acct"])
-                    self.send_json(200, {"access_token": tok, "expires_in": CFG["access_ttl"], "refresh_token": rt, "account": acct_json(a), "identity": identity_json(a), "device": {"id": d["id"], "name": d["name"], "platform": d["platform"], "scope": d["scope"]}}, {"Cache-Control": "no-store"}); return True
-            self.problem(401, "refresh_revoked"); return True
-        if p == "/api/v1/mobile/auth/logout" and m == "POST":
-            acct = self.auth(); r = STATE["refresh"].get(b.get("refresh_token") or "")
-            d = acct["device"] if acct else (STATE["devices"].get(r["device"]) if r else None)
-            if d is None: self.problem(401, "unauthenticated"); return True
-            d["alive"] = False; self.raw(204, b"", "text/plain"); return True
-        if p.startswith("/api/v1/mobile/devices"):
-            acct = self.auth()
-            if not acct: self.problem(401, "unauthenticated"); return True
-            mine = [d for d in STATE["devices"].values() if d["acct"] == acct["acct"] and d["alive"]]
-            if p == "/api/v1/mobile/devices" and m == "GET":
-                self.send_json(200, {"data": [{"id": d["id"], "name": d["name"], "platform": d["platform"], "scope": d["scope"], "last_active_at": d["last"], "created_at": d["created_at"], "current": d["id"] == acct["device"]["id"]} for d in mine]}); return True
-            if acct["scope"] == "view": self.problem(403, "forbidden", "A television session cannot revoke devices"); return True
-            if p.endswith("revoke-others") and m == "POST":
-                for d in mine:
-                    if d["id"] != acct["device"]["id"]: d["alive"] = False
-                self.raw(204, b"", "text/plain"); return True
-            mm = re.fullmatch(r"/api/v1/mobile/devices/(\d+)", p)
-            if mm and m == "DELETE":
-                d = next((d for d in mine if d["id"] == int(mm.group(1))), None)
-                if not d: self.problem(404, "not_found"); return True
-                d["alive"] = False; self.raw(204, b"", "text/plain"); return True
+                r = STATE["refresh"].get(b.get("refresh_token")); d = STATE["devices"].get(r["device"]) if r else None
+                if not r or not d or not d["alive"]: self.problem(401, "invalid_refresh_token", "The refresh token is not valid"); return True
+                if STATE["suspended"]: self.problem(403, "account_suspended", "The account is suspended"); return True
+                if r["used"]:
+                    # Reuse: within 30 s of the rotation a concurrent refresh (409, keep the newest pair), later it is theft (the device ends).
+                    if time.time() - r["used_at"] <= 30: self.problem(409, "refresh_conflict", "Another refresh is in progress", headers={"Retry-After": "1"}); return True
+                    d["alive"] = False; self.problem(401, "refresh_reuse_detected", "The credential was reused; the device was signed out"); return True
+                r["used"] = True; r["used_at"] = time.time()
+                tok, rt = "pms_at_" + uuid.uuid4().hex, "pms_rt_" + uuid.uuid4().hex
+                STATE["tokens"][tok] = {"token": tok, "device": d["id"], "exp": time.time() + CFG["access_ttl"]}; STATE["refresh"][rt] = {"device": d["id"], "used": False, "used_at": 0}
+            self.send_json(200, {"access_token": tok, "access_expires_in": CFG["access_ttl"], "refresh_token": rt}, {"Cache-Control": "no-store"}); return True
         return False
+
+    def issue(self, t):
+        """A new six-digit code for this transaction; the previous one is dead, the guesses start again."""
+        now = time.time(); t["issued"] = now; t["exp"] = now + CFG["code_ttl"]; t["left"] = 5; t["code"] = None
+        if t["known"]:
+            t["code"] = f"{random.randint(0, 999999):06d}"
+            STATE["mail"].append({"to": t["email"], "code": t["code"], "ts": now})
+
+    def challenge(self, tx):
+        return {"transaction_id": tx, "method": "email_code", "code_length": 6, "expires_in": CFG["code_ttl"], "resend_after": CFG["resend"], "attempts_left": 5}
+
+
+def utc(): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+def instance_uuid(): return str(uuid.uuid5(uuid.NAMESPACE_URL, "pms-mock/" + CFG["instance"]))
 
 
 ACCOUNTS = {
-    "demo@example.test": {"id": 1, "role": "member", "name": "Anwar", "username": "demo"},
+    "demo@example.test": {"id": 1, "role": "member", "name": "Anwar", "username": "demo@example.test"},
     "admin@example.test": {"id": 2, "role": "admin", "name": "Admin", "username": "admin"},
 }
 
 
 def account_of(i): return next(({**a, "email": e} for e, a in ACCOUNTS.items() if a["id"] == i), {"id": i, "role": "member", "name": "?", "username": "?", "email": None})
-def acct_json(a): return {"id": a["id"], "username": a["username"], "role": a["role"], "email": a.get("email")}
+def acct_json(a): return {"id": a["id"], "email": a.get("email"), "username": a["username"], "role": a["role"], "membership": {"state": "active", "access_expires_at": None}}
 def identity_json(a): return {"display_name": a["name"], "avatar": "fox", "locale": "en", "preferred_audio_lang": None, "preferred_subtitle_lang": "ro", "subtitle_mode": "off", "view_mode": "grid", "autoplay_next": True}
 def mask(e): return (e[:1] + "***@" + e.split("@", 1)[1]) if "@" in e else "***"
 
@@ -565,9 +611,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("--port", type=int, default=8099)
     ap.add_argument("--instance", default="mock-A"); ap.add_argument("--name", default="Mock A"); ap.add_argument("--grants", default="all", choices=["all", "limited"])
     ap.add_argument("--offset", type=int, default=0, help="shifts every title name, so two instances differ for the same numeric id")
-    ap.add_argument("--resend", type=int, default=60); ap.add_argument("--access-ttl", type=int, default=900); ap.add_argument("--code-ttl", type=int, default=900)
+    ap.add_argument("--resend", type=int, default=60); ap.add_argument("--captcha", action="store_true", help="require a challenge (native browser sign-in)"); ap.add_argument("--access-ttl", type=int, default=3600); ap.add_argument("--code-ttl", type=int, default=900)
     a = ap.parse_args()
-    CFG.update(instance=a.instance, name=a.name, grants=a.grants, offset=a.offset, resend=a.resend, access_ttl=a.access_ttl, code_ttl=a.code_ttl, port=a.port)
+    CFG.update(instance=a.instance, name=a.name, grants=a.grants, offset=a.offset, resend=a.resend, access_ttl=a.access_ttl, code_ttl=a.code_ttl, port=a.port, captcha=a.captcha)
     ensure_media()
     srv = ThreadingHTTPServer(("0.0.0.0", a.port), H)
     print(f"mock PMS {a.instance} on :{a.port}  (member demo@example.test by email code at /_mock/mail; admin / admin)", flush=True)
