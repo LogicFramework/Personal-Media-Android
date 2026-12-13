@@ -41,6 +41,7 @@ import ro.personalmedia.pms.R
 import ro.personalmedia.pms.Route
 import ro.personalmedia.pms.data.ApiException
 import ro.personalmedia.pms.data.Child
+import ro.personalmedia.pms.data.newestFirst
 import ro.personalmedia.pms.data.MediaFile
 import ro.personalmedia.pms.data.TitleDetails
 
@@ -196,7 +197,8 @@ private fun DetailsBody(
                     }
                 }
             }
-            val eps = seasons.episodes[seasonId].orEmpty()
+            // Newest first: the last episode on top, episode 1 at the bottom. The API lists them first to last.
+            val eps = seasons.episodes[seasonId].orEmpty().newestFirst()
             items(eps, key = { "ep${it.id}" }) { ep ->
                 EpisodeRow(vm, ep, d, pad, tv)
             }
