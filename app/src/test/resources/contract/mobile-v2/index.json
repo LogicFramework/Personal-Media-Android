@@ -1,0 +1,303 @@
+{
+  "contract_revision": 2,
+  "doc": "../../mobile-contract-v2.md",
+  "note": "Sanitized: every value is a placeholder. Sequences: sequence-success (invitation to app credentials), sequence-browser.",
+  "examples": [
+    {
+      "name": "server-info",
+      "group": "sequence-success",
+      "method": "GET",
+      "path": "/api/v1/server",
+      "status": 200,
+      "schema": "schemas/server-info.json"
+    },
+    {
+      "name": "server-info-captcha",
+      "group": "server",
+      "method": "GET",
+      "path": "/api/v1/server",
+      "status": 200,
+      "schema": "schemas/server-info.json"
+    },
+    {
+      "name": "invitation-preview",
+      "group": "sequence-success",
+      "method": "GET",
+      "path": "/api/v1/invitations/EXAMPLE_INVITATION_TOKEN",
+      "status": 200,
+      "schema": "schemas/invitation-preview.json"
+    },
+    {
+      "name": "invitation-not-found",
+      "group": "errors",
+      "method": "GET",
+      "path": "/api/v1/invitations/REVOKED_OR_EXPIRED",
+      "status": 404,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-start",
+      "group": "sequence-success",
+      "method": "POST",
+      "path": "/api/v1/auth/code/start",
+      "status": 202,
+      "schema": "schemas/code-challenge.json"
+    },
+    {
+      "name": "code-start-captcha-required",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/code/start",
+      "status": 400,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-start-captcha-failed",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/code/start",
+      "status": 403,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-start-mail-not-configured",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/code/start",
+      "status": 503,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-resend-too-soon",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/code/resend",
+      "status": 429,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-resend",
+      "group": "sequence-success",
+      "method": "POST",
+      "path": "/api/v1/auth/code/resend",
+      "status": 202,
+      "schema": "schemas/code-challenge.json"
+    },
+    {
+      "name": "code-verify-invalid",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/code/verify",
+      "status": 422,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-verify-expired",
+      "group": "expiry",
+      "method": "POST",
+      "path": "/api/v1/auth/code/verify",
+      "status": 410,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "code-verify-browser",
+      "group": "sequence-browser",
+      "method": "POST",
+      "path": "/api/v1/auth/code/verify",
+      "status": 200,
+      "schema": "schemas/browser-session.json"
+    },
+    {
+      "name": "code-verify-app",
+      "group": "sequence-success",
+      "method": "POST",
+      "path": "/api/v1/auth/code/verify",
+      "status": 200,
+      "schema": "schemas/credentials.json"
+    },
+    {
+      "name": "code-verify-suspended",
+      "group": "permission-denied",
+      "method": "POST",
+      "path": "/api/v1/auth/code/verify",
+      "status": 403,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "password-member-denied",
+      "group": "permission-denied",
+      "method": "POST",
+      "path": "/api/v1/auth/password",
+      "status": 403,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "password-admin",
+      "group": "admin",
+      "method": "POST",
+      "path": "/api/v1/auth/password",
+      "status": 200,
+      "schema": "schemas/credentials.json"
+    },
+    {
+      "name": "native-start",
+      "group": "native",
+      "method": "POST",
+      "path": "/api/v1/auth/native/start",
+      "status": 201,
+      "schema": "schemas/native-start.json"
+    },
+    {
+      "name": "native-pending",
+      "group": "native",
+      "method": "POST",
+      "path": "/api/v1/auth/native/token",
+      "status": 202,
+      "schema": "schemas/native-pending.json"
+    },
+    {
+      "name": "native-token",
+      "group": "native",
+      "method": "POST",
+      "path": "/api/v1/auth/native/token",
+      "status": 200,
+      "schema": "schemas/native-token.json"
+    },
+    {
+      "name": "native-pkce-mismatch",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/native/token",
+      "status": 400,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "native-denied",
+      "group": "permission-denied",
+      "method": "POST",
+      "path": "/api/v1/auth/native/token",
+      "status": 403,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "native-expired",
+      "group": "expiry",
+      "method": "POST",
+      "path": "/api/v1/auth/native/token",
+      "status": 410,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "me",
+      "group": "sequence-success",
+      "method": "GET",
+      "path": "/api/v1/me",
+      "status": 200,
+      "schema": "schemas/me.json"
+    },
+    {
+      "name": "permissions",
+      "group": "sequence-success",
+      "method": "GET",
+      "path": "/api/v1/me/permissions",
+      "status": 200,
+      "schema": "schemas/permissions.json"
+    },
+    {
+      "name": "permissions-empty",
+      "group": "permissions",
+      "method": "GET",
+      "path": "/api/v1/me/permissions",
+      "status": 200,
+      "schema": "schemas/permissions.json"
+    },
+    {
+      "name": "refresh",
+      "group": "sequence-success",
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": 200,
+      "schema": "schemas/refresh-result.json"
+    },
+    {
+      "name": "refresh-conflict",
+      "group": "errors",
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": 409,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "refresh-reuse",
+      "group": "revocation",
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": 401,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "refresh-invalid",
+      "group": "revocation",
+      "method": "POST",
+      "path": "/api/v1/auth/refresh",
+      "status": 401,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "after-revocation",
+      "group": "revocation",
+      "method": "GET",
+      "path": "/api/v1/me",
+      "status": 401,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "sessions",
+      "group": "sequence-success",
+      "method": "GET",
+      "path": "/api/v1/sessions",
+      "status": 200,
+      "schema": "schemas/sessions.json"
+    },
+    {
+      "name": "sessions-revoke-others",
+      "group": "sessions",
+      "method": "POST",
+      "path": "/api/v1/sessions/revoke-others",
+      "status": 200,
+      "schema": "schemas/revoked-count.json"
+    },
+    {
+      "name": "unsupported-contract",
+      "group": "errors",
+      "method": "GET",
+      "path": "/api/v1/server",
+      "status": 426,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "stream-limit",
+      "group": "permission-denied",
+      "method": "POST",
+      "path": "/api/v1/playback",
+      "status": 409,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "title-outside-grants",
+      "group": "permission-denied",
+      "method": "GET",
+      "path": "/api/v1/titles/99",
+      "status": 404,
+      "schema": "schemas/problem.json"
+    },
+    {
+      "name": "library-management-denied",
+      "group": "permission-denied",
+      "method": "POST",
+      "path": "/api/v1/libraries",
+      "status": 403,
+      "schema": "schemas/problem.json"
+    }
+  ]
+}

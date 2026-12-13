@@ -208,7 +208,7 @@
     <string name="server_legacy_note">Aplicația folosește acum un singur cont pe server, cu cod pe email. Autentifică-te din nou ca să continui; pe server nu s-a șters nimic.</string>
     <string name="invite_field">Link sau cod de invitație (opțional)</string>
     <string name="invite_hint">Lipește linkul primit. Doar administratorul poate invita persoane.</string>
-    <string name="server_unsupported">%1$s este un Personal Media Server, dar nu oferă autentificarea de care are nevoie aplicația (contract revizia 2). Roagă administratorul să-l actualizeze. Autentificarea veche cu parolă nu se folosește pentru membri.</string>
+    <string name="server_unsupported">%1$s este un Personal Media Server, dar este prea vechi pentru această aplicație (nu oferă contractul revizia 2). Roagă administratorul să-l actualizeze. Autentificarea veche cu parolă nu se folosește pentru membri.</string>
     <string name="found_title_new">Adaugi acest server?</string>
     <string name="found_title_existing">Deja adăugat</string>
     <string name="found_title_address">Același server, adresă nouă</string>
@@ -232,9 +232,9 @@
     <string name="signin_email_bad">Introdu o adresă de email validă.</string>
     <string name="signin_email_note">Trimitem un cod din șase cifre la această adresă. Membrii nu au parole.</string>
     <string name="signin_send_code">Trimite codul</string>
-    <string name="captcha_title">Confirmă că nu ești robot</string>
-    <string name="captcha_body">O pagină de la serverul tău s-a deschis în browser. Încheie verificarea acolo, apoi revino în aplicație.</string>
-    <string name="captcha_open">Deschide din nou pagina</string>
+    <string name="browser_title">Aprobă acest dispozitiv în browser</string>
+    <string name="browser_body">Pagina serverului tău s-a deschis în browser. Autentifică-te acolo, aprobă acest dispozitiv și revino în aplicație. Nimic nu se copiază între browser și aplicație.</string>
+    <string name="browser_open">Deschide din nou pagina</string>
     <string name="code_sent">Un cod a fost trimis la %1$s.</string>
     <string name="code_field">Cod din șase cifre</string>
     <string name="code_bad">Codul are șase cifre.</string>
@@ -255,7 +255,7 @@
     <string name="recover_identity">Această adresă este acum alt server</string>
     <string name="recover_identity_body">Sesiunea ta nu a fost trimisă către el. Adaugă-l ca server nou din listă sau verifică adresa.</string>
     <string name="recover_unsupported">Serverul are nevoie de actualizare</string>
-    <string name="recover_unsupported_body">Nu oferă autentificarea cu cont de care are nevoie această versiune. Nimic nu a fost modificat. Roagă administratorul să-l actualizeze.</string>
+    <string name="recover_unsupported_body">Serverul este prea vechi: nu oferă contractul revizia 2. Nimic nu a fost modificat. Roagă administratorul să-l actualizeze.</string>
     <string name="recover_switch">Sau deschide alt server</string>
     <string name="servers_title">Servere</string>
     <string name="servers_hint">Fiecare server este independent. Se arată doar cel selectat; nimic nu se combină între ele.</string>
@@ -315,4 +315,29 @@
     <string name="err_transaction_expired">Autentificarea a durat prea mult. Începe din nou.</string>
     <string name="err_account_suspended">Acest cont este suspendat.</string>
     <string name="err_access_expired">Accesul tău a expirat.</string>
+
+    <string name="browser_continue">Continuă în browser</string>
+    <string name="browser_instead">Autentifică-te în schimb prin browser</string>
+    <string name="browser_only_note">Acest server cere o verificare care rulează doar într-un browser. Te autentifici acolo și aprobi acest dispozitiv.</string>
+    <string name="code_attempts">Mai ai %1$d încercări pentru acest cod.</string>
+    <string name="signin_loading">Citesc datele serverului…</string>
+    <string name="account_devices">Dispozitive</string>
+    <string name="account_download">Descărcări</string>
+    <string name="account_shared">Partajat cu tine</string>
+    <string name="account_shared_all">Tot ce e pe acest server</string>
+    <string name="account_shared_none">Încă nimic. Cere administratorului.</string>
+    <string name="account_membership_until">Acces până la %1$s</string>
+    <string name="err_captcha_failed">Verificarea nu a fost acceptată. Încearcă din nou.</string>
+    <string name="err_captcha_required">Acest server cere o verificare care rulează doar într-un browser.</string>
+    <string name="err_mail_not_configured">Serverul nu poate trimite încă emailuri. Roagă administratorul.</string>
+    <string name="err_password_not_allowed">Parola este doar pentru administratori. Folosește codul primit pe email.</string>
+    <string name="err_access_denied">Autentificarea a fost refuzată.</string>
+    <string name="err_expired">Aprobarea a durat prea mult. Începe din nou.</string>
+    <string name="err_pkce_mismatch">Autentificarea din browser nu s-a potrivit cu această aplicație. Începe din nou.</string>
+    <string name="err_state_mismatch">Răspunsul nu aparținea acestei autentificări. Începe din nou.</string>
+    <string name="err_unsupported_contract">Serverul este prea vechi pentru această aplicație. Roagă administratorul să-l actualizeze.</string>
+    <string name="err_instance_changed">Această adresă răspunde acum ca un alt server. Nu te-ai autentificat nicăieri.</string>
+    <string name="err_invitation_not_found">Invitația nu mai este valabilă (revocată, expirată sau epuizată). Cere administratorului una nouă.</string>
+    <string name="err_device_limit">Contul a atins limita de dispozitive. Elimină un dispozitiv pe web, apoi încearcă din nou.</string>
+    <string name="err_refresh_conflict">Sesiunea se reînnoiește. Încearcă din nou în câteva clipe.</string>
 </resources>

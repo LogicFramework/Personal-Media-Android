@@ -1,0 +1,45 @@
+{
+  "name": "permissions",
+  "group": "sequence-success",
+  "schema": "permissions.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/me/permissions",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "access": {
+        "all": false,
+        "libraries": [
+          3
+        ],
+        "titles": [],
+        "collections": [],
+        "sources": [
+          {
+            "grant_id": 5,
+            "label": "Movies night",
+            "scope": "library",
+            "scope_id": 3,
+            "expires_at": null
+          }
+        ]
+      },
+      "limits": {
+        "max_streams": 2,
+        "max_devices": 5,
+        "max_height": 1080,
+        "transcoding": false,
+        "download": false
+      },
+      "membership": {
+        "state": "active",
+        "access_expires_at": null
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "code-resend-too-soon",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/resend",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng"
+    },
+    "headers": {
+      "Retry-After": "42"
+    }
+  },
+  "response": {
+    "status": 429,
+    "body": {
+      "type": "about:blank",
+      "title": "Too many attempts",
+      "status": 429,
+      "code": "too_many_attempts"
+    }
+  }
+}

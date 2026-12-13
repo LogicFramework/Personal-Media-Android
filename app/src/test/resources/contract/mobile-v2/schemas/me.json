@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "me.json",
+  "type": "object",
+  "required": ["account", "identity"],
+  "properties": {
+    "account": { "$ref": "common.json#/$defs/account" },
+    "identity": { "$ref": "common.json#/$defs/identity" },
+    "csrf_token": { "type": "string" },
+    "device": { "$ref": "common.json#/$defs/device" }
+  }
+}

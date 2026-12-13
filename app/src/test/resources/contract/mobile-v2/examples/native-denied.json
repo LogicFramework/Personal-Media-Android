@@ -1,0 +1,22 @@
+{
+  "name": "native-denied",
+  "group": "permission-denied",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/native/token",
+    "body": {
+      "device_code": "EXAMPLE_DEVICE_CODE",
+      "code_verifier": "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+    }
+  },
+  "response": {
+    "status": 403,
+    "body": {
+      "type": "about:blank",
+      "title": "The request was refused",
+      "status": 403,
+      "code": "access_denied"
+    }
+  }
+}

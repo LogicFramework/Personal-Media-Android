@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "code-challenge.json",
+  "type": "object",
+  "required": ["transaction_id", "method", "code_length", "expires_in", "resend_after", "attempts_left"],
+  "properties": {
+    "transaction_id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{22,}$" },
+    "method": { "const": "email_code" },
+    "code_length": { "const": 6 },
+    "expires_in": { "type": "integer" },
+    "resend_after": { "type": "integer" },
+    "attempts_left": { "type": "integer" }
+  }
+}

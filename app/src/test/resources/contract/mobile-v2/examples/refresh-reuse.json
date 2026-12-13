@@ -1,0 +1,21 @@
+{
+  "name": "refresh-reuse",
+  "group": "revocation",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "body": {
+      "refresh_token": "pms_rt_EXAMPLE_REFRESH_TOKEN"
+    }
+  },
+  "response": {
+    "status": 401,
+    "body": {
+      "type": "about:blank",
+      "title": "The credential was reused; the device was signed out",
+      "status": 401,
+      "code": "refresh_reuse_detected"
+    }
+  }
+}

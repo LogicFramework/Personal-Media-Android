@@ -191,8 +191,8 @@ fun DevicesScreen(vm: AppViewModel) {
                     items(r.value, key = { it.id }) { d ->
                         Card {
                             Text(d.name + if (d.current) "  ·  " + stringResource(R.string.devices_this) else "", color = Pms.TextHi, style = MaterialTheme.typography.titleMedium)
-                            Text(d.platform + " · " + stringResource(if (d.scope == "view") R.string.settings_device_scope_view else R.string.settings_device_scope_full), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
-                            Text(stringResource(R.string.devices_last, d.lastActiveAt ?: "—"), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+                            Text(listOf(d.platform, d.kind).filter { it.isNotBlank() }.joinToString(" · "), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                            Text(stringResource(R.string.devices_last, d.lastUsedAt ?: "—"), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
                             if (!d.current && !limited) PmsButton(stringResource(R.string.devices_revoke), { vm.revokeDevice(d.id) }, primary = false, enabled = !ui.busy)
                         }
                     }
@@ -241,11 +241,22 @@ fun AccountScreen(vm: AppViewModel) {
             perms?.let { p ->
                 item {
                     Card {
+                        Text(stringResource(R.string.account_shared), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
+                        // Deny by default: no active grant, nothing to see. The sources say why each thing is visible.
+                        if (p.access.all) Text(stringResource(R.string.account_shared_all), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                        else if (p.access.sources.isEmpty()) Text(stringResource(R.string.account_shared_none), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium)
+                        else p.access.sources.forEach { src -> Text("• " + src.label, color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium) }
+                        p.membership.accessExpiresAt?.let { Text(stringResource(R.string.account_membership_until, it), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium) }
+                    }
+                }
+                item {
+                    Card {
                         Text(stringResource(R.string.account_limits), color = Pms.TextLow, style = MaterialTheme.typography.labelMedium)
-                        KeyValueRow(stringResource(R.string.account_streams), p.maxStreams?.toString() ?: stringResource(R.string.account_unlimited))
-                        KeyValueRow(stringResource(R.string.account_quality), p.maxHeight?.let { "${it}p" } ?: stringResource(R.string.account_unlimited))
-                        KeyValueRow(stringResource(R.string.account_transcode), stringResource(if (p.allowTranscode) R.string.on else R.string.off))
-                        KeyValueRow(stringResource(R.string.account_libraries), stringResource(if (p.allLibraries) R.string.account_all_libs else R.string.account_some_libs))
+                        KeyValueRow(stringResource(R.string.account_streams), p.limits.maxStreams?.toString() ?: stringResource(R.string.account_unlimited))
+                        KeyValueRow(stringResource(R.string.account_devices), p.limits.maxDevices?.toString() ?: stringResource(R.string.account_unlimited))
+                        KeyValueRow(stringResource(R.string.account_quality), p.limits.maxHeight?.let { "${it}p" } ?: stringResource(R.string.account_unlimited))
+                        KeyValueRow(stringResource(R.string.account_transcode), stringResource(if (p.limits.transcoding) R.string.on else R.string.off))
+                        KeyValueRow(stringResource(R.string.account_download), stringResource(if (p.limits.download) R.string.on else R.string.off))
                     }
                 }
             }

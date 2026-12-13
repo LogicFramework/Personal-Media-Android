@@ -1,0 +1,45 @@
+{
+  "name": "code-verify-browser",
+  "group": "sequence-browser",
+  "schema": "browser-session.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/verify",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "code": "004217",
+      "client": {
+        "kind": "browser"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "account": {
+        "id": 2,
+        "email": "member@example.test",
+        "username": "member@example.test",
+        "role": "member",
+        "membership": {
+          "state": "active",
+          "access_expires_at": null
+        }
+      },
+      "identity": {
+        "display_name": "Alex",
+        "avatar": "fox",
+        "locale": "en",
+        "preferred_audio_lang": null,
+        "preferred_subtitle_lang": null,
+        "subtitle_mode": "off",
+        "view_mode": "grid",
+        "autoplay_next": true
+      },
+      "csrf_token": "EXAMPLE_CSRF_TOKEN",
+      "session": {
+        "expires_at": "2027-06-13T10:00:00Z"
+      }
+    }
+  }
+}

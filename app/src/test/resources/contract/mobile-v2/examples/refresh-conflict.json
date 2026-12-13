@@ -1,0 +1,24 @@
+{
+  "name": "refresh-conflict",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/refresh",
+    "body": {
+      "refresh_token": "pms_rt_EXAMPLE_REFRESH_TOKEN"
+    },
+    "headers": {
+      "Retry-After": "1"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "type": "about:blank",
+      "title": "Another refresh is in progress",
+      "status": 409,
+      "code": "refresh_conflict"
+    }
+  }
+}

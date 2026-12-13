@@ -1,0 +1,1 @@
+{ "$schema": "https://json-schema.org/draft/2020-12/schema", "$id": "revoked-count.json", "type": "object", "required": ["revoked"], "properties": { "revoked": { "type": "integer" } } }

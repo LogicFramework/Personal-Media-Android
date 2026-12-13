@@ -1,0 +1,23 @@
+{
+  "name": "code-resend",
+  "group": "sequence-success",
+  "schema": "code-challenge.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/resend",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng"
+    }
+  },
+  "response": {
+    "status": 202,
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "method": "email_code",
+      "code_length": 6,
+      "expires_in": 900,
+      "resend_after": 60,
+      "attempts_left": 5
+    }
+  }
+}

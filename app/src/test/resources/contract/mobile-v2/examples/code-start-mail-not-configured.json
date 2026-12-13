@@ -1,0 +1,22 @@
+{
+  "name": "code-start-mail-not-configured",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/start",
+    "body": {
+      "email": "member@example.test",
+      "purpose": "login"
+    }
+  },
+  "response": {
+    "status": 503,
+    "body": {
+      "type": "about:blank",
+      "title": "Mail is not configured",
+      "status": 503,
+      "code": "mail_not_configured"
+    }
+  }
+}

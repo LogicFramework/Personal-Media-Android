@@ -1,5 +1,6 @@
 package ro.personalmedia.pms.data
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -17,13 +18,18 @@ sealed interface Renewal {
  * The credential of one server session. Renewals are serialized: if several calls find the access token stale at once, one renews
  * and the others reuse the result, so a rotating refresh token is never presented twice. Only an answer from the server that
  * refuses the refresh token marks the session revoked; a timeout or a 5xx never does.
+ *
+ * Server rules (contract section 7): the refresh token rotates, so the answer's pair replaces the stored one at once. Presenting a
+ * rotated token again after 30 seconds ends the device (`refresh_reuse_detected`, 401); within 30 seconds the server answers
+ * `refresh_conflict` (409, `Retry-After: 1`), which is not a refusal: the newest pair is kept and the renewal is tried once more.
  */
 class TokenManager(
     private val load: () -> Secrets?,
     private val save: (Secrets) -> Unit,
-    private val renew: suspend (refreshToken: String) -> SessionGrant,
+    private val renew: suspend (refreshToken: String) -> RefreshResult,
     private val clock: () -> Long = System::currentTimeMillis,
     private val skewMs: Long = 60_000,
+    private val pause: suspend (ms: Long) -> Unit = { delay(it) },
 ) {
     private val mutex = Mutex()
     @Volatile var health: SessionHealth = SessionHealth.Ok
@@ -44,16 +50,17 @@ class TokenManager(
         if (!force && !isStale()) return Renewal.Renewed
         val refresh = cur.refresh ?: return Renewal.Revoked("not_renewable").also { mark(it.code) }
         try {
-            val g = renew(refresh)
-            save(
-                cur.copy(
-                    access = g.bearer,
-                    accessExpiresAtMs = g.expiresIn?.let { clock() + it * 1000L },
-                    refresh = g.refreshToken ?: cur.refresh,
-                    deviceId = g.device.id.takeIf { it != 0L } ?: cur.deviceId,
-                    scope = g.device.scope,
-                ),
-            )
+            val g = try {
+                renew(refresh)
+            } catch (e: ApiException) {
+                if (e.code != ContractV2.Errors.REFRESH_CONFLICT) throw e
+                // Another renewal of this credential is in flight on the server: wait as told, then use what is stored now.
+                pause((e.retryAfterSec ?: 1).coerceIn(1, 5) * 1000L)
+                val now = load()
+                if (now != null && now.access != cur.access) return Renewal.Renewed
+                renew(now?.refresh ?: refresh)
+            }
+            save(cur.copy(access = g.accessToken, accessExpiresAtMs = clock() + g.expiresIn * 1000L, refresh = g.refreshToken))
             Renewal.Renewed
         } catch (e: ApiException) {
             // Only a clear refusal is a revocation. 401/403/400 from the renewal endpoint are; 429, 5xx and network errors are not.

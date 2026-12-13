@@ -1,0 +1,43 @@
+{
+  "name": "me",
+  "group": "sequence-success",
+  "schema": "me.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/me",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "account": {
+        "id": 2,
+        "email": "member@example.test",
+        "username": "member@example.test",
+        "role": "member",
+        "membership": {
+          "state": "active",
+          "access_expires_at": null
+        }
+      },
+      "identity": {
+        "display_name": "Alex",
+        "avatar": "fox",
+        "locale": "en",
+        "preferred_audio_lang": null,
+        "preferred_subtitle_lang": null,
+        "subtitle_mode": "off",
+        "view_mode": "grid",
+        "autoplay_next": true
+      },
+      "device": {
+        "id": 3,
+        "name": "Pixel 8",
+        "platform": "android",
+        "scope": "full"
+      }
+    }
+  }
+}

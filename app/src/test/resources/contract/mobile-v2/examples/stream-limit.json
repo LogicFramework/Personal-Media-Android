@@ -1,0 +1,23 @@
+{
+  "name": "stream-limit",
+  "group": "permission-denied",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/playback",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 409,
+    "body": {
+      "type": "about:blank",
+      "title": "Stream limit reached",
+      "status": 409,
+      "code": "stream_limit_reached",
+      "detail": "This account may play 2 streams at once.",
+      "limit": 2
+    }
+  }
+}

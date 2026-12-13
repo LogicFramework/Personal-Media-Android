@@ -1,0 +1,46 @@
+{
+  "name": "server-info",
+  "group": "sequence-success",
+  "schema": "server-info.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/server"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "product": "pms",
+      "api": 1,
+      "contract_revision": 2,
+      "api_revisions": [
+        1,
+        2
+      ],
+      "capabilities": [
+        "email_code_login",
+        "invitations",
+        "refresh_credentials",
+        "native_authorization",
+        "tv_pairing",
+        "effective_permissions",
+        "sessions"
+      ],
+      "instance_id": "d3b07384-d9a0-4c9b-8a2e-0f0e6c1b2a11",
+      "server_name": "Living room",
+      "login": {
+        "member": [
+          "email_code"
+        ],
+        "admin": [
+          "password",
+          "email_code"
+        ],
+        "code_length": 6,
+        "code_ttl_seconds": 900,
+        "resend_after_seconds": 60
+      },
+      "captcha": null,
+      "mail_configured": true
+    }
+  }
+}

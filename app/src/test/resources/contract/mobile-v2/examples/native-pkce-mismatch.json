@@ -1,0 +1,22 @@
+{
+  "name": "native-pkce-mismatch",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/native/token",
+    "body": {
+      "device_code": "EXAMPLE_DEVICE_CODE",
+      "code_verifier": "wrong"
+    }
+  },
+  "response": {
+    "status": 400,
+    "body": {
+      "type": "about:blank",
+      "title": "The code verifier does not match",
+      "status": 400,
+      "code": "pkce_mismatch"
+    }
+  }
+}

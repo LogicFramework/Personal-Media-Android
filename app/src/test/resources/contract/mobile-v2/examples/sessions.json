@@ -1,0 +1,39 @@
+{
+  "name": "sessions",
+  "group": "sequence-success",
+  "schema": "sessions.json",
+  "request": {
+    "method": "GET",
+    "path": "/api/v1/sessions",
+    "headers": {
+      "Authorization": "Bearer pms_at_EXAMPLE_ACCESS_TOKEN"
+    }
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "id": "d3",
+          "kind": "app",
+          "name": "Pixel 8",
+          "platform": "android",
+          "created_at": "2026-12-13T10:00:00Z",
+          "last_used_at": "2026-12-13T10:05:00Z",
+          "expires_at": null,
+          "current": true
+        },
+        {
+          "id": "w7",
+          "kind": "browser",
+          "name": "Browser",
+          "platform": "web",
+          "created_at": "2026-12-12T08:00:00Z",
+          "last_used_at": "2026-12-12T09:00:00Z",
+          "expires_at": "2027-06-12T08:00:00Z",
+          "current": false
+        }
+      ]
+    }
+  }
+}

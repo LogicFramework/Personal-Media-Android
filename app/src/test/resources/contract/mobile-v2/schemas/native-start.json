@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "native-start.json",
+  "type": "object",
+  "required": ["device_code", "authorization_url", "expires_in", "interval", "state"],
+  "properties": {
+    "device_code": { "type": "string" },
+    "authorization_url": { "type": "string", "pattern": "^https?://" },
+    "expires_in": { "type": "integer" },
+    "interval": { "type": "integer" },
+    "state": { "type": "string" }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "code-verify-invalid",
+  "group": "errors",
+  "schema": "problem.json",
+  "request": {
+    "method": "POST",
+    "path": "/api/v1/auth/code/verify",
+    "body": {
+      "transaction_id": "Zm9vYmFyYmF6cXV4MDEyMzQ1Ng",
+      "code": "000000"
+    }
+  },
+  "response": {
+    "status": 422,
+    "body": {
+      "type": "about:blank",
+      "title": "The code is not correct",
+      "status": 422,
+      "code": "invalid_code",
+      "attempts_left": 4
+    }
+  }
+}
