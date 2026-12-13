@@ -83,31 +83,22 @@ conversion), the banner in the TV launcher, remote behaviour on the TCL remote, 
 
 ---
 
-# Addendum: contract v2 work (2026-12-13)
+# Addendum: alignment with the server's real contract, revision 2 (2026-12-14)
 
-Server revision consumed: `d8c39da`. **It has no mobile contract v2**, so every result below is against the project's own mock server
-(`tools/mock-server`, two instances, captcha page and mail capture standing in for reCAPTCHA and email). Mocks are not real integration.
-No secrets or live codes are recorded here.
+Server consumed: `LogicFramework/Personal-Media-Server`, `main`, commit `647e5151` (`docs/mobile-contract-v2.md`, `docs/contracts/mobile-v2/`).
+Nothing here was run against a running real server: the results are against the server's own examples (copied verbatim into the tests) and
+the project's mock server, which now speaks the same contract. No secrets, tokens or live codes are recorded.
 
 | Item | Status | Evidence |
 |---|---|---|
-| JVM tests | **verified** | 73 tests, 0 failures (Contract 16, Registry 13, SignInFlow 17, Api 13, Dlna 8, Address 5, Format 1) |
-| `lintDebug`, `lintRelease` | **verified** | pass; only an `OldTargetApi` warning |
-| Debug build | **verified** | `app/build/outputs/apk/debug/app-debug.apk` |
-| Minified release APK + AAB | **built** | `app/build/outputs/apk/release/app-release.apk` (3.1 MB, sha256 prefix `9991d0d7`), `.../bundle/release/app-release.aab` (7.6 MB, prefix `8a14a48d`). Signed with whatever key `keystore.properties` points to on this machine; I did not check that it is the production key or matches earlier releases. Not declared distributable |
-| Protocol smoke (`contract_smoke.py`) | **verified vs mock** | two instances: same email independent, token of A rejected by B, code single use / 5 guesses / resend, PKCE mismatch, no email enumeration, refresh reuse revokes only that device |
-| Upgrade from previous install | **verified** (emulator `Medium_Phone_API_37.0`, API 37) | debug APK installed over the previous one: old address kept as a suggestion, old token discarded, "sign in again" note; a later in-place reinstall kept the session |
-| Add server, captcha in external browser, email code (leading zero), Home | **verified vs mock** | screenshots `screenshots/v2/01..06`, `10..13` |
-| Two servers A and B, same email, different catalogue | **verified vs mock** | `13_home_B`, `15` (A restored without re-sign-in) |
-| Revoke B only | **verified vs mock** | B shows recovery, A untouched (`17`, `18`) |
-| Server offline | **verified vs mock** | recovery with Try again / other server (`20`) |
-| Access-token expiry and renewal | **verified vs mock** | details open after `/_mock/expire`; refresh seen in the mock log |
-| Playback Direct Play (synthetic clip) | **verified** | `22_playing` |
-| Permission removed during playback | **verified vs mock, fixed during this session** | before: playback went on and the 403 was ignored. Now the progress report's `access_revoked` stops playback with an explanatory message (`25`); after restart Home shows only granted titles (`26`) |
-| Remux, HLS seek, subtitles, audio tracks, resume, rapid switching, process death mid-playback, TV pairing, tablet, Romanian screenshots, large fonts | **not exercised in this pass** | covered only by the earlier v1 report or by unit tests |
-| Compose / instrumentation tests | **not written** | |
-| Xiaomi 14T, TCL Google TV | **not tested** | not authorised; nothing installed on the physical phone |
+| JVM tests | **verified** | 122 tests, 0 failures (contract fixtures, gateway, token renewal, sign-in flow, episode order, progress policy, registry, API, address) |
+| Server's examples vs the app's models | **verified** | every example decoded strictly; every schema property known to the model or listed as browser-only |
+| `lintRelease`, release APK, AAB | **verified** | build successful; APK 3.1 MB, AAB 7.6 MB, signed with whatever key `keystore.properties` points to on this machine (not checked as the production key) |
+| Protocol smoke (`contract_smoke.py`) | **verified vs mock** | 49 checks; each answer has the status and JSON keys of the server's example |
+| Add server, email code, Home (emulator, debug build) | **verified vs mock** | flat server info read, six-digit code with the real paths, Home loaded |
+| Episodes newest first; progress at most every 10 s (worst gap about 10.5 s) and on pause, end, background, close | **verified by unit tests and code reading** | `EpisodeOrderTest`, `ProgressPolicyTest`; not watched on a device |
+| Native browser sign-in, invitation, refresh rotation and reuse, old server, changed instance id | **verified in unit tests vs fakes/mock** | `SignInFlowTest`, `ContractTest` |
+| Real server at a real address, real invitation, real email code, real reCAPTCHA, native sign-in end to end in a real browser | **not tried** | needs the user's server and accounts |
+| Remux, HLS seek, subtitles, TV pairing, tablet, instrumentation tests, Xiaomi 14T run of this branch | **not tried** | |
 
-Known gaps: a progress report pending when switching away from an unreachable server is not persisted (it is lost); the "cannot be played" title on access loss is generic; the web device-management URL is a guess; invitations are paste-only.
-
-Device checklist (Xiaomi 14T / TCL): install the signed APK; add the real server by HTTPS domain; sign in by email code; open the server list; add a second server; switch both ways during playback (confirm dialog); revoke one device from the server and check recovery; play a Direct Play and a remux film; on the TV pair with approval from the phone and check D-pad focus and the server chip.
+Open contract questions are in [MOBILE-CONTRACT.md](MOBILE-CONTRACT.md).

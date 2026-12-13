@@ -1,6 +1,6 @@
 # Server integration
 
-> **Contract revision 2 (accounts, invitations, separate servers) is NOT implemented by the server.** Server HEAD `d8c39da` (branch `main`) has no `docs/mobile-contract-v2.md` and no `docs/contracts/mobile-v2/`. The client therefore talks to a **provisional** contract written down in [CLIENT-CONTRACT-V2.md](CLIENT-CONTRACT-V2.md) and exercised only against the mock server. Until the server publishes the real contract, the integration is open. The rows below marked *(v1, removed)* describe the old flow and are no longer used by the app.
+> **Accounts, invitations and sign-in follow the server's mobile contract, revision 2** (`docs/mobile-contract-v2.md` and `docs/contracts/mobile-v2/` in the server repository, which owns it). How the app uses each part: [MOBILE-CONTRACT.md](MOBILE-CONTRACT.md). It has been exercised against the project's mock server and the server's own examples, **never against a running real server**. Rows marked *(v1, removed)* describe the old flow and are no longer used.
 
 Older text built against the server revision `3e2bee9` (`docs/API.md`, `openapi.yaml`, `STREAMING.md`, `SECURITY.md`, `DEPLOYMENT.md`).
 JSON is snake_case, durations are milliseconds, errors are `application/problem+json` with a stable `code`.
@@ -10,11 +10,14 @@ The server repository was only read, never changed.
 
 | Screen / action | Calls |
 |---|---|
-| Server address | `GET /api/v1/server` must answer `{"product":"pms","api":1}` |
+| Server address | `GET /api/v1/server` must answer `product: "pms"` with `contract_revision >= 2` and an `instance_id`; otherwise "too old" |
 | Phone sign-in *(v1, removed)* | `POST /api/v1/devices` {username, password, name, platform `android`} gives token, device (scope `full`), account |
 | TV pairing | `POST /api/v1/devices/pair` (platform `google_tv`), poll `POST /api/v1/devices/pair/token` at `interval`: 202 pending, 200 token (scope `view`), 403 `access_denied`, 410 `expired`, 429 + `Retry-After` |
 | Reconnect on start | `GET /api/v1/me` with the stored token; 401 shows "signed out by the server" and the sign-in screen |
+| Sign in | `auth/code/start`, `resend`, `verify` (email code); `auth/password` (administrators); `auth/native/start` and `native/token` (external browser, PKCE) when a challenge is required |
 | Sign out | `POST /api/v1/auth/logout`, then the local token and cached data are wiped |
+| My devices | `GET /api/v1/sessions`, `DELETE /api/v1/sessions/{id}`, `POST /api/v1/sessions/revoke-others` |
+| What this account may do | `GET /api/v1/me/permissions` |
 | Profiles *(v1, removed: one identity per account per server)* | `GET /api/v1/profiles`, `POST /api/v1/profiles/{id}/select` {pin?} (a `view` device selects with PIN only) |
 | Home | `GET /api/v1/home`: featured, continue watching, recently added |
 | Movies / Shows | `GET /api/v1/titles?kind=movie\|show&page&per_page=60&sort&reverse&state`, next page requested 12 items before the end |
