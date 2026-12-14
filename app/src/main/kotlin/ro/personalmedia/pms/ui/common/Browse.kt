@@ -24,6 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,14 +67,38 @@ fun HomeScreen(vm: AppViewModel, tv: Boolean) {
     when (val h = home) {
         Loadable.Loading -> LoadingView()
         is Loadable.Failed -> MessageView(stringResource(R.string.offline_title), errorText(h.error), action = stringResource(R.string.retry), onAction = { vm.refreshHome(initial = true) })
-        is Loadable.Ready -> HomeContent(vm, h.value, tv)
+        is Loadable.Ready -> {
+            val refreshing by vm.homeRefreshing.collectAsState()
+            RefreshNote(vm)
+            PullRefresh(refreshing, tv, { vm.pullHome() }) { HomeContent(vm, h.value, tv) }
+        }
+    }
+}
+
+/** Pull down on a phone or tablet to load again. A television has no touch, so there it adds nothing. */
+@Composable
+fun PullRefresh(refreshing: Boolean, tv: Boolean, onRefresh: () -> Unit, content: @Composable () -> Unit) {
+    if (tv) { content(); return }
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) { content() }
+}
+
+/** Shows once, as a short message, that a refresh failed; the old content stays on screen. */
+@Composable
+fun RefreshNote(vm: AppViewModel) {
+    val note by vm.refreshNote.collectAsState()
+    val ctx = LocalContext.current
+    val text = note?.let { errorText(it) }
+    LaunchedEffect(note) {
+        if (text != null) { Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show(); vm.clearRefreshNote() }
     }
 }
 
 @Composable
 private fun HomeContent(vm: AppViewModel, home: Home, tv: Boolean) {
     if (home.featured == null && home.continueWatching.isEmpty() && home.recent.isEmpty()) {
-        MessageView(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body))
+        LazyColumn(Modifier.fillMaxSize()) {
+            item { MessageView(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body), Modifier.fillParentMaxSize()) }
+        }
         return
     }
     val state = rememberLazyListState()
@@ -163,6 +190,8 @@ fun LibraryScreen(vm: AppViewModel, kind: String, tv: Boolean) {
         }
     }
     val pad = if (tv) 48.dp else 12.dp
+    RefreshNote(vm)
+    PullRefresh(g.refreshing, tv, { vm.pullGrid(kind) }) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (tv) 170.dp else 112.dp), state = state, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = pad, end = pad, top = 8.dp, bottom = 32.dp),
@@ -201,6 +230,7 @@ fun LibraryScreen(vm: AppViewModel, kind: String, tv: Boolean) {
                 MessageView(stringResource(R.string.offline_title), errorText(e), Modifier.height(280.dp), action = stringResource(R.string.retry), onAction = { vm.loadGrid(kind, reset = g.items.isEmpty()) })
             }
         }
+    }
     }
 }
 
