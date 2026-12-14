@@ -124,6 +124,8 @@ data class GridState(
     val total: Int = 0,
     val page: Int = 0,
     val loading: Boolean = false,
+    /** A pull-to-refresh is running: the old items stay on screen until the new first page arrives. */
+    val refreshing: Boolean = false,
     val error: ApiException? = null,
     val query: String = "",
     val sort: String = "name",
@@ -213,6 +215,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow<Loadable<Home>>(Loadable.Loading)
     val home: StateFlow<Loadable<Home>> = _home.asStateFlow()
+
+    private val _homeRefreshing = MutableStateFlow(false)
+    val homeRefreshing: StateFlow<Boolean> = _homeRefreshing.asStateFlow()
+
+    /** The last pull-to-refresh that failed, shown once as a short message; what was on screen stays. */
+    private val _refreshNote = MutableStateFlow<ApiException?>(null)
+    val refreshNote: StateFlow<ApiException?> = _refreshNote.asStateFlow()
+    fun clearRefreshNote() { _refreshNote.value = null }
 
     private val _grids = MutableStateFlow<Map<String, GridState>>(emptyMap())
     val grids: StateFlow<Map<String, GridState>> = _grids.asStateFlow()
@@ -756,6 +766,39 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             call { it.home() }
                 .onSuccess { _home.value = Loadable.Ready(it) }
                 .onFailure { if (it !is StaleResult && _home.value !is Loadable.Ready) _home.value = Loadable.Failed(it as? ApiException ?: ApiException(0, Codes.NETWORK, "")) }
+        }
+    }
+
+    /** Pull-to-refresh on Home: new data replaces the old only when it arrives; on failure the old screen stays and a note is shown. */
+    fun pullHome() {
+        val s = session ?: return
+        if (_homeRefreshing.value) return
+        _homeRefreshing.value = true
+        s.scope.launch {
+            call { it.home() }
+                .onSuccess { _home.value = Loadable.Ready(it) }
+                .onFailure { if (it !is StaleResult) _refreshNote.value = it as? ApiException ?: ApiException(0, Codes.NETWORK, "") }
+            _homeRefreshing.value = false
+        }
+    }
+
+    /** Pull-to-refresh on a library list: the first page again with the same sort and filter; the list is replaced only on success. */
+    fun pullGrid(kind: String) {
+        val s = session ?: return
+        val cur = grid(kind)
+        if (cur.refreshing || cur.loading) return
+        _grids.update { it + (kind to cur.copy(refreshing = true)) }
+        s.scope.launch {
+            call { it.titles(kind, 1, perPage, cur.query.ifBlank { null }, cur.state, cur.sort, reverse = cur.sort in setOf("added", "rating", "played", "year")) }
+                .onSuccess { page ->
+                    _grids.update { it + (kind to cur.copy(items = page.data, total = page.meta.total, page = 1, refreshing = false, error = null)) }
+                }
+                .onFailure { e ->
+                    if (e !is StaleResult) {
+                        _grids.update { it + (kind to grid(kind).copy(refreshing = false)) }
+                        _refreshNote.value = e as? ApiException ?: ApiException(0, Codes.NETWORK, "")
+                    }
+                }
         }
     }
 
