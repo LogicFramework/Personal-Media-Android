@@ -29,6 +29,7 @@ import ro.personalmedia.pms.data.AuthGateway
 import ro.personalmedia.pms.data.BlockingRenewer
 import ro.personalmedia.pms.data.Capabilities
 import ro.personalmedia.pms.data.Card
+import ro.personalmedia.pms.data.unwatchedTargetId
 import ro.personalmedia.pms.data.Codes
 import ro.personalmedia.pms.data.ContractV2
 import ro.personalmedia.pms.data.Home
@@ -223,6 +224,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _refreshNote = MutableStateFlow<ApiException?>(null)
     val refreshNote: StateFlow<ApiException?> = _refreshNote.asStateFlow()
     fun clearRefreshNote() { _refreshNote.value = null }
+
+    /** A Continue watching card the person long-pressed, waiting for a yes. */
+    private val _unwatchedAsk = MutableStateFlow<Card?>(null)
+    val unwatchedAsk: StateFlow<Card?> = _unwatchedAsk.asStateFlow()
+    fun askUnwatched(card: Card) { if (card.unwatchedTargetId() != null) _unwatchedAsk.value = card }
+    fun cancelUnwatched() { _unwatchedAsk.value = null }
+
+    /** Shown once as a short message: the title was marked unwatched (what was watched stays in the history). */
+    private val _unwatchedDone = MutableStateFlow(false)
+    val unwatchedDone: StateFlow<Boolean> = _unwatchedDone.asStateFlow()
+    fun clearUnwatchedDone() { _unwatchedDone.value = false }
+
+    /**
+     * "Mark as unwatched" on a Continue watching card: `DELETE /titles/{id}/watched` (the movie, or the whole show for an episode),
+     * never the hide-only `/continue`. On `204` the row is loaded again and the lists, which may show a state, are dropped so they
+     * load fresh; on failure a short message is shown and nothing changes.
+     */
+    fun markUnwatched(card: Card) {
+        _unwatchedAsk.value = null
+        val id = card.unwatchedTargetId() ?: return
+        val s = session ?: return
+        s.scope.launch {
+            call { it.setWatched(id, false) }
+                .onSuccess { _unwatchedDone.value = true; _grids.value = emptyMap(); refreshHome() }
+                .onFailure { if (it !is StaleResult) _refreshNote.value = it as? ApiException ?: ApiException(0, Codes.NETWORK, "") }
+        }
+    }
 
     private val _grids = MutableStateFlow<Map<String, GridState>>(emptyMap())
     val grids: StateFlow<Map<String, GridState>> = _grids.asStateFlow()

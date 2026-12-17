@@ -3,7 +3,9 @@ package ro.personalmedia.pms.ui.common
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +45,7 @@ import ro.personalmedia.pms.data.Card
  * A control that shows its focus plainly: an accent ring and a slight enlargement, for the remote,
  * and a ripple-less press for touch. Used for every button-like thing so D-pad focus is never invisible.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FocusBox(
     onClick: () -> Unit,
@@ -54,6 +57,8 @@ fun FocusBox(
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
     enabled: Boolean = true,
+    /** Press and hold (a long press of the centre key on a remote). Null leaves a plain button. */
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -66,7 +71,7 @@ fun FocusBox(
     if (focusRequester != null) m = m.focusRequester(focusRequester)
     Box(
         m.onFocusChanged { if (it.isFocused) onFocused() }
-            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .combinedClickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -116,10 +121,11 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocused: () -> Unit = {},
+    onLongClick: (() -> Unit)? = null,
 ) {
     Column(modifier.width(width)) {
         FocusBox(
-            onClick = onClick, focusRequester = focusRequester, onFocused = onFocused,
+            onClick = onClick, focusRequester = focusRequester, onFocused = onFocused, onLongClick = onLongClick,
             modifier = Modifier.width(width).height(width * 1.5f), shape = RoundedCornerShape(10.dp), focusScale = 1.06f,
         ) {
             Picture(imageUrl, card.name, Modifier.size(width, width * 1.5f))

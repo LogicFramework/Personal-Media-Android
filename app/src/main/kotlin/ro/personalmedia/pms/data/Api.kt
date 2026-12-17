@@ -240,14 +240,14 @@ class Api(
     suspend fun stopPlayback(id: String) { raw("DELETE", "/api/v1/playback/$id") }
 
     /** The grant token in [streamUrl] is the credential; no header is added for these paths. */
-    suspend fun progress(streamUrl: String, positionMs: Long, state: String, release: Boolean = false) {
-        val grant = base.resolve(streamUrl.substringBefore("/hls/").substringBefore("/file").substringBefore("/subtitles/")) ?: return
+    suspend fun progress(streamUrl: String, positionMs: Long, state: String, release: Boolean = false): Int {
+        val grant = base.resolve(streamUrl.substringBefore("/hls/").substringBefore("/file").substringBefore("/subtitles/")) ?: return 0
         val target = grant.newBuilder().addPathSegment("progress").build()
         val body = buildJsonObject {
             put("position_ms", positionMs); put("state", state)
             if (release) put("release", true)
         }
-        raw("POST", "", body, absolute = target)
+        return raw("POST", "", body, absolute = target).first
     }
 
     companion object {

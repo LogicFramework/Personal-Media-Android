@@ -2,6 +2,7 @@
 
 package ro.personalmedia.pms.player
 
+import ro.personalmedia.pms.BuildConfig
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
@@ -104,6 +105,8 @@ class PlaybackController(
     private var baseOffsetMs = 0L
     private var durationMs = 0L
     private var touched = false
+    /** The file played to its end; the closing report then says `ended`, not `paused`. */
+    private var ended = false
     private var closed = false
     private var forcedStream = false
     private var recoverAttempts = 0
@@ -119,6 +122,12 @@ class PlaybackController(
     private var remoteTarget: CastTarget? = null
     private var remoteJob: Job? = null
     private var lastRemoteState: RemoteState? = null
+
+    /** Reports one at a time, never lost silently (see [ProgressReporter]). A debug build logs every answer other than 204, never the address or token. */
+    private val reporter = ProgressReporter(
+        send = { url, pos, state, release -> api.progress(url, pos, state, release) },
+        note = { status, code -> if (BuildConfig.DEBUG) android.util.Log.w("PmsProgress", "progress report answered $status $code") },
+    )
 
     init {
         val media = api.client.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).readTimeout(30, TimeUnit.SECONDS).build()
@@ -224,11 +233,12 @@ class PlaybackController(
         remote = null
         player.release()
         if (s != null) {
+            val state = if (ended) "ended" else "paused"
             // Not tied to the screen scope, which is cancelled together with the screen.
             CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                runCatching {
-                    if (wasTouched && url != null) api.progress(url, pos, "paused", release = true) else api.stopPlayback(s.id)
-                }.onFailure { runCatching { api.stopPlayback(s.id) } }
+                val delivered = wasTouched && url != null && reporter.last(url, pos, state, release = true) is ProgressReporter.Outcome.Delivered
+                // The report is the only thing that stores the position; the plain stop only frees the stream.
+                if (!delivered) runCatching { api.stopPlayback(s.id) }
             }
         }
     }
@@ -241,11 +251,16 @@ class PlaybackController(
         val old = session
         _ui.update { it.copy(phase = Phase.Starting, buffering = true, error = null, next = null) }
         armWatchdog(StartStage.Contacting)
+        ended = false
         startJob = scope.launch {
             try {
                 if (old != null) {
                     // Hand the old grant back first, keeping what was watched.
-                    runCatching { if (touched && streamUrl != null) api.progress(streamUrl!!, startMs, "paused", release = true) else api.stopPlayback(old.id) }
+                    runCatching {
+                        val url = streamUrl
+                        val delivered = touched && url != null && reporter.last(url, startMs, "paused", release = true, retry = false, timeoutMs = 5_000) is ProgressReporter.Outcome.Delivered
+                        if (!delivered) api.stopPlayback(old.id)
+                    }
                 }
                 val request = PlaybackRequest(fileId, "browser", startMs, audioIndex, subtitleId, activeCaps())
                 val s = api.startPlayback(request)
@@ -503,7 +518,7 @@ class PlaybackController(
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             _ui.update { it.copy(isPlaying = isPlaying) }
-            if (isPlaying) touched = true
+            if (isPlaying) { touched = true; ended = false }
             if (!isPlaying && player.playbackState != Player.STATE_ENDED && touched) report("paused", force = true)
         }
 
@@ -573,6 +588,7 @@ class PlaybackController(
     }
 
     private fun onEnded() {
+        ended = true
         report("ended", force = true)
         _ui.update { it.copy(phase = Phase.Ended, isPlaying = false, positionMs = durationMs) }
         val id = titleId
@@ -605,11 +621,9 @@ class PlaybackController(
         lastReportAt = now
         val pos = sourcePosition()
         scope.launch {
-            try { api.progress(url, pos, state) }
-            catch (e: ApiException) {
-                // Confirmed access loss (the server says this title is no longer shared with this account): stop at once.
-                if (e.code == ACCESS_REVOKED) { runCatching { player.stop() }; touched = false; fail(e) }
-            } catch (_: Exception) { }
+            val outcome = if (state == "playing") reporter.playing(url, pos) else reporter.last(url, pos, state)
+            // Confirmed access loss (the server says this title is no longer shared with this account): stop at once.
+            if (outcome is ProgressReporter.Outcome.Refused && outcome.error.code == ACCESS_REVOKED) { runCatching { player.stop() }; touched = false; fail(outcome.error) }
         }
     }
 
