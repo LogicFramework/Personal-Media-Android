@@ -78,6 +78,24 @@ data class Home(
     val recent: List<Card> = emptyList(),
 )
 
+/** One large title of the Home slider: what [Featured] is for the first, built by the app for the others. */
+data class Slide(val card: Card, val fileId: Long?, val backdrop: String?, val overview: String?)
+
+/**
+ * The titles of the Home slider, picked as the server's web page picks them: what is in progress first, then the newest additions,
+ * a show only once, at most [limit]. The first is the server's own `featured`. The flag says "in progress" (its card carries the file).
+ */
+fun Home.slidePicks(limit: Int = 5): List<Pair<Card, Boolean>> {
+    val picked = LinkedHashMap<Long, Pair<Card, Boolean>>()
+    for ((inProgress, cards) in listOf(true to continueWatching, false to recent)) {
+        for (c in cards) {
+            val key = c.showId ?: c.id
+            if (picked.size < limit && key !in picked) picked[key] = c to inProgress
+        }
+    }
+    return picked.values.toList()
+}
+
 @Serializable data class Library(val id: Long, val name: String, val kind: String = "mixed", val enabled: Boolean = true)
 
 @Serializable data class Genre(val id: Long = 0, val name: String = "")

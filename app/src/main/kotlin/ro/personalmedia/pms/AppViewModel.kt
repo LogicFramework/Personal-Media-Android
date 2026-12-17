@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,6 +32,8 @@ import ro.personalmedia.pms.data.BlockingRenewer
 import ro.personalmedia.pms.data.Capabilities
 import ro.personalmedia.pms.data.Card
 import ro.personalmedia.pms.data.unwatchedTargetId
+import ro.personalmedia.pms.data.Slide
+import ro.personalmedia.pms.data.slidePicks
 import ro.personalmedia.pms.data.Codes
 import ro.personalmedia.pms.data.ContractV2
 import ro.personalmedia.pms.data.Home
@@ -216,6 +220,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow<Loadable<Home>>(Loadable.Loading)
     val home: StateFlow<Loadable<Home>> = _home.asStateFlow()
+
+    /** The large titles at the top of Home (up to five), the server's `featured` first. */
+    private val _slides = MutableStateFlow<List<Slide>>(emptyList())
+    val slides: StateFlow<List<Slide>> = _slides.asStateFlow()
+
+    /** Home row "Movies you have not watched": not started, newest first, as on the web home page. */
+    private val _unwatchedMovies = MutableStateFlow<List<Card>>(emptyList())
+    val unwatchedMovies: StateFlow<List<Card>> = _unwatchedMovies.asStateFlow()
+    private var homeExtras: Job? = null
+    /** A Home row holds at most this many, as on the server. */
+    private val HOME_ROW = 20
 
     private val _homeRefreshing = MutableStateFlow(false)
     val homeRefreshing: StateFlow<Boolean> = _homeRefreshing.asStateFlow()
@@ -752,6 +767,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun clearUserData() {
         _home.value = Loadable.Loading
+        homeExtras?.cancel(); _slides.value = emptyList(); _unwatchedMovies.value = emptyList()
         _grids.value = emptyMap()
         _stack.value = emptyList()
         _tab.value = Tab.Home
@@ -787,12 +803,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return guard(s) { block(s.api) }
     }
 
+    /**
+     * Home arrived. The server's JSON home has one featured title and two rows; the web page also shows a slider and a row of
+     * unwatched movies. Both are rebuilt here from routes the API already has (title details, the filtered title list), after the
+     * page itself is on screen, so a slow extra never delays it. A failed extra is simply not shown.
+     */
+    private fun homeLoaded(h: Home) {
+        _home.value = Loadable.Ready(h)
+        val s = session ?: return
+        val first = h.featured?.let { Slide(it.title, it.mediaFileId ?: it.title.mediaFileId, it.backdrop, it.overview) }
+        val picks = h.slidePicks().drop(1)
+        // Slides already loaded stay until their replacements arrive, so the slider does not shrink and jump on a refresh.
+        val kept = _slides.value.drop(1).filter { old -> picks.any { it.first.id == old.card.id } }
+        _slides.value = listOfNotNull(first) + if (first != null) kept else emptyList()
+        homeExtras?.cancel()
+        homeExtras = s.scope.launch {
+            launch {
+                call { it.titles("movie", 1, HOME_ROW, state = "unwatched", sort = "added", reverse = true) }
+                    .onSuccess { _unwatchedMovies.value = it.data }
+            }
+            if (first == null) return@launch
+            val rest = picks.map { (card, inProgress) ->
+                async {
+                    call { it.title(card.showId ?: card.id) }.getOrNull()?.let { d ->
+                        val file = if (inProgress) card.mediaFileId else if (d.kind == "movie") d.state.mediaFileId else d.upNext?.mediaFileId
+                        Slide(card, file, d.backdrop, d.overview)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+            _slides.value = listOf(first) + rest
+        }
+    }
+
     fun refreshHome(initial: Boolean = false) {
         val s = session ?: return
         if (initial || _home.value !is Loadable.Ready) _home.value = Loadable.Loading
         s.scope.launch {
             call { it.home() }
-                .onSuccess { _home.value = Loadable.Ready(it) }
+                .onSuccess { homeLoaded(it) }
                 .onFailure { if (it !is StaleResult && _home.value !is Loadable.Ready) _home.value = Loadable.Failed(it as? ApiException ?: ApiException(0, Codes.NETWORK, "")) }
         }
     }
@@ -804,7 +852,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _homeRefreshing.value = true
         s.scope.launch {
             call { it.home() }
-                .onSuccess { _home.value = Loadable.Ready(it) }
+                .onSuccess { homeLoaded(it) }
                 .onFailure { if (it !is StaleResult) _refreshNote.value = it as? ApiException ?: ApiException(0, Codes.NETWORK, "") }
             _homeRefreshing.value = false
         }

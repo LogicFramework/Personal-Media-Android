@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import ro.personalmedia.pms.data.Slide
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -125,8 +130,12 @@ private fun HomeContent(vm: AppViewModel, home: Home, tv: Boolean) {
     }
     val state = rememberLazyListState()
     val pad = if (tv) 48.dp else 16.dp
+    val slides by vm.slides.collectAsState()
+    val unwatchedMovies by vm.unwatchedMovies.collectAsState()
+    // The order of the web home page: continue, not watched yet, newest.
     val rows = buildList {
         if (home.continueWatching.isNotEmpty()) add("continue" to home.continueWatching)
+        if (unwatchedMovies.isNotEmpty()) add("unwatched-movies" to unwatchedMovies)
         if (home.recent.isNotEmpty()) add("recent" to home.recent)
     }
     val savedRow = vm.lastFocus["home.row"]?.toInt()
@@ -138,14 +147,33 @@ private fun HomeContent(vm: AppViewModel, home: Home, tv: Boolean) {
         else if (home.featured != null) { delay(80); runCatching { heroFocus.requestFocus() } }
     }
     LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 28.dp else 20.dp)) {
-        item(key = "hero") { home.featured?.let { Hero(vm, it.title, it.mediaFileId ?: it.title.mediaFileId, it.backdrop, it.overview, tv, heroFocus) } }
+        item(key = "hero") {
+            // A television keeps the one large title: a slider would need its own remote handling.
+            if (!tv && slides.size > 1) HeroSlider(vm, slides)
+            else home.featured?.let { Hero(vm, it.title, it.mediaFileId ?: it.title.mediaFileId, it.backdrop, it.overview, tv, heroFocus) }
+        }
         rows.forEachIndexed { index, (kind, cards) ->
             item(key = kind) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SectionTitle(stringResource(if (kind == "continue") R.string.home_continue else R.string.home_recent), Modifier.padding(horizontal = pad))
+                    SectionTitle(stringResource(when (kind) { "continue" -> R.string.home_continue; "unwatched-movies" -> R.string.home_unwatched_movies; else -> R.string.home_recent }), Modifier.padding(horizontal = pad))
                     CardRow(vm, cards, tv, pad, rowId = index, restore = savedRow == index, canMarkUnwatched = kind == "continue")
                 }
             }
+        }
+    }
+}
+
+/** The large titles of Home, swiped sideways; the dots say which of them is showing. */
+@Composable
+private fun HeroSlider(vm: AppViewModel, slides: List<Slide>) {
+    val pager = rememberPagerState { slides.size }
+    Box {
+        HorizontalPager(state = pager, key = { slides.getOrNull(it)?.card?.let { c -> "${c.kind}-${c.id}" } ?: it }) { page ->
+            val sl = slides.getOrNull(page) ?: return@HorizontalPager
+            Hero(vm, sl.card, sl.fileId, sl.backdrop, sl.overview, tv = false, focus = remember { FocusRequester() })
+        }
+        Row(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(slides.size) { i -> Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == pager.currentPage) Pms.Accent else Pms.TextLow.copy(alpha = 0.6f))) }
         }
     }
 }

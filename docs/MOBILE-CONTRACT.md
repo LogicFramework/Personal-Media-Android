@@ -45,3 +45,16 @@ address now answers as a different server; it never makes a server trusted (the 
    contract's list of error codes (`title-outside-grants` is a 404 for an object).
 5. **Television pairing** answers in the revision 1 shape and has no refresh token: the television signs in again when the device is
    closed after 90 days unused.
+
+## Home: what the app rebuilds and what it cannot (server 0.2.0)
+
+The web home page gained a slider of up to five titles and rows of what is not watched yet and of genres. The JSON home
+(`GET /api/v1/home`) still has `featured`, `continue` and `recent` only. The app therefore:
+
+- **Slider:** picks the titles as the web page does (in progress first, then newest, a show once, five at most), takes the first from
+  `featured` and reads backdrop, overview and the file to play of the others from `GET /api/v1/titles/{id}` (up to four extra requests).
+  Phones and tablets only; a television keeps the one large title.
+- **Movies you have not watched:** `GET /api/v1/titles?kind=movie&state=unwatched&sort=added&reverse=1`, the first 20.
+- **Not shown, would need the server's home API to carry them:** *Episodes you have not watched* (one `up_next` lookup per show, up to
+  40 requests) and the six *genre rows* (the API gives no genre sizes and no added date to merge movies and shows by).
+- **Title requests** (members asking for a title) exist only as web pages (`/requests`); there is no API route for them.
