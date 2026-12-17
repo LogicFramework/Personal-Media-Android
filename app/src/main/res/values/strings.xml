@@ -355,4 +355,6 @@
     <string name="err_invitation_not_found">This invitation is not valid any more (revoked, expired or used up). Ask the administrator for a new one.</string>
     <string name="err_device_limit">This account has reached its device limit. Remove a device on the web, then try again.</string>
     <string name="err_refresh_conflict">The session is being renewed. Try again in a moment.</string>
+    <string name="card_unwatched_body">It leaves Continue watching and comes back as unwatched. What you watched stays in your history.</string>
+    <string name="card_unwatched_done">Marked as unwatched. What you watched stays in your history.</string>
 </resources>

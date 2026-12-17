@@ -53,6 +53,7 @@ import ro.personalmedia.pms.Loadable
 import ro.personalmedia.pms.R
 import ro.personalmedia.pms.Route
 import ro.personalmedia.pms.data.Card
+import ro.personalmedia.pms.data.unwatchedTargetId
 import ro.personalmedia.pms.data.Home
 import ro.personalmedia.pms.data.SearchResults
 
@@ -70,6 +71,7 @@ fun HomeScreen(vm: AppViewModel, tv: Boolean) {
         is Loadable.Ready -> {
             val refreshing by vm.homeRefreshing.collectAsState()
             RefreshNote(vm)
+            UnwatchedDialog(vm)
             PullRefresh(refreshing, tv, { vm.pullHome() }) { HomeContent(vm, h.value, tv) }
         }
     }
@@ -86,11 +88,31 @@ fun PullRefresh(refreshing: Boolean, tv: Boolean, onRefresh: () -> Unit, content
 @Composable
 fun RefreshNote(vm: AppViewModel) {
     val note by vm.refreshNote.collectAsState()
+    val done by vm.unwatchedDone.collectAsState()
     val ctx = LocalContext.current
     val text = note?.let { errorText(it) }
+    val doneText = stringResource(R.string.card_unwatched_done)
     LaunchedEffect(note) {
         if (text != null) { Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show(); vm.clearRefreshNote() }
     }
+    LaunchedEffect(done) {
+        if (done) { Toast.makeText(ctx, doneText, Toast.LENGTH_LONG).show(); vm.clearUnwatchedDone() }
+    }
+}
+
+/** The yes/no after a long press on a Continue watching card. */
+@Composable
+fun UnwatchedDialog(vm: AppViewModel) {
+    val card by vm.unwatchedAsk.collectAsState()
+    val c = card ?: return
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = vm::cancelUnwatched,
+        containerColor = Pms.Surface,
+        title = { Text(cardTitle(c), color = Pms.TextHi) },
+        text = { Text(stringResource(R.string.card_unwatched_body), color = Pms.TextMid, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = { PmsButton(stringResource(R.string.details_mark_unwatched), { vm.markUnwatched(c) }) },
+        dismissButton = { PmsButton(stringResource(R.string.cancel), vm::cancelUnwatched, primary = false) },
+    )
 }
 
 @Composable
@@ -121,7 +143,7 @@ private fun HomeContent(vm: AppViewModel, home: Home, tv: Boolean) {
             item(key = kind) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle(stringResource(if (kind == "continue") R.string.home_continue else R.string.home_recent), Modifier.padding(horizontal = pad))
-                    CardRow(vm, cards, tv, pad, rowId = index, restore = savedRow == index)
+                    CardRow(vm, cards, tv, pad, rowId = index, restore = savedRow == index, canMarkUnwatched = kind == "continue")
                 }
             }
         }
@@ -148,7 +170,7 @@ private fun Hero(vm: AppViewModel, card: Card, fileId: Long?, backdrop: String?,
 }
 
 @Composable
-fun CardRow(vm: AppViewModel, cards: List<Card>, tv: Boolean, pad: androidx.compose.ui.unit.Dp, rowId: Int, restore: Boolean) {
+fun CardRow(vm: AppViewModel, cards: List<Card>, tv: Boolean, pad: androidx.compose.ui.unit.Dp, rowId: Int, restore: Boolean, canMarkUnwatched: Boolean = false) {
     val rowState = rememberLazyListState()
     val requesters = remember { mutableMapOf<Long, FocusRequester>() }
     val saved = vm.lastFocus["home"]
@@ -165,6 +187,7 @@ fun CardRow(vm: AppViewModel, cards: List<Card>, tv: Boolean, pad: androidx.comp
                 c, vm.img(c.poster), if (tv) 170.dp else 118.dp, { open(vm, c) },
                 focusRequester = requester,
                 onFocused = { vm.lastFocus["home"] = c.id; vm.lastFocus["home.row"] = rowId.toLong() },
+                onLongClick = if (canMarkUnwatched && c.unwatchedTargetId() != null) ({ vm.askUnwatched(c) }) else null,
             )
         }
     }

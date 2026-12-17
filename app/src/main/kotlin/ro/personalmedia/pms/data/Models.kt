@@ -57,6 +57,12 @@ data class Card(
     @SerialName("show_id") val showId: Long? = null,
 )
 
+/**
+ * The title that "Mark as unwatched" on a Continue watching card applies to: the movie itself, or for an episode the whole show
+ * (`show_id`), as on the web. Null when an episode card carries no `show_id`: nothing is guessed then.
+ */
+fun Card.unwatchedTargetId(): Long? = if (kind == "episode") showId else id
+
 @Serializable
 data class Featured(
     val title: Card,
