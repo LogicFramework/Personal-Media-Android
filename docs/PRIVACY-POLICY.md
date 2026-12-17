@@ -17,7 +17,7 @@ Personal Media is a client for a **Personal Media Server that you or your admini
 Backups of this data are switched off (`allowBackup=false`).
 
 ## What the app sends, and to whom
-The app talks only to the servers you add. It sends them your email address and the one-time code during sign-in, the name and platform of your device (for example "Pixel 8", "android"), the requests needed to browse and play media, and your playback position so the server can remember where you stopped. Which data a server keeps and for how long is decided by that server's administrator; ask them.
+The app talks only to the servers you add. It sends them your email address and the one-time code during sign-in, the name and platform of your device (for example "Pixel 8", "android"), the requests needed to browse and play media, and your playback position so the server can remember where you stopped. Which data a server keeps and for how long is decided by that server's administrator; ask them. The administrators of a server can read the watch history of its members (who watched what and when); the server's own documentation (`docs/PRIVACY.md` in the server repository) says what a server stores.
 
 If a server requires a human check, sign-in continues in your web browser on the server's own page. That page may use a third-party service such as Google reCAPTCHA, under the server's and that provider's terms, not under this app.
 

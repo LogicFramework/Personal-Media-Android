@@ -342,4 +342,5 @@
     <string name="err_refresh_conflict">Sesiunea se reînnoiește. Încearcă din nou în câteva clipe.</string>
     <string name="card_unwatched_body">Iese din Continuă vizionarea și apare din nou la nevăzute. Ce ai vizionat rămâne în istoric.</string>
     <string name="card_unwatched_done">Marcat ca nevăzut. Ce ai vizionat rămâne în istoric.</string>
+    <string name="home_unwatched_movies">Filme nevăzute</string>
 </resources>

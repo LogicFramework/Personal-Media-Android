@@ -357,4 +357,5 @@
     <string name="err_refresh_conflict">The session is being renewed. Try again in a moment.</string>
     <string name="card_unwatched_body">It leaves Continue watching and comes back as unwatched. What you watched stays in your history.</string>
     <string name="card_unwatched_done">Marked as unwatched. What you watched stays in your history.</string>
+    <string name="home_unwatched_movies">Movies you have not watched</string>
 </resources>
