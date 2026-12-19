@@ -1,6 +1,6 @@
 # Personal Media (Android)
 
-Native Android client for **Personal Media Server**: one APK for phones, tablets, Google TV and Android head units.
+Native Android client for **[Personal Media Server](https://github.com/LogicFramework/Personal-Media-Server)** ([project page](https://logicframework.github.io/Personal-Media-Server/)): one APK for phones, tablets, Google TV and Android head units.
 Kotlin, Jetpack Compose, Compose for TV, AndroidX Media3. No WebView. Dark "Night Ember" look.
 
 | | |
